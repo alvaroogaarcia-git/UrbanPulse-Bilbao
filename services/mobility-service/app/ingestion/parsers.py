@@ -118,6 +118,9 @@ def parse_station_status(doc: dict, electric_type_ids: set[str], now: datetime |
                 ebikes = sum(int(v.get("count", 0)) for v in vta if str(v.get("vehicle_type_id")) in electric_type_ids)
             elif s.get("num_ebikes_available") is not None:
                 ebikes = int(s["num_ebikes_available"])
+            # Some feeds count every vehicle docked per type (incl. disabled/reserved) in
+            # vehicle_types_available: never report more e-bikes than available vehicles.
+            ebikes = max(0, min(ebikes, int(bikes)))
             out.append(
                 BikeStatus(
                     station_id=str(s["station_id"]),

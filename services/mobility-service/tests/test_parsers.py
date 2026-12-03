@@ -162,3 +162,10 @@ def test_measurements_url_placeholders():
     assert url == "https://api.euskadi.eus/air-quality/stations/BI%2001/measurements"
     url2 = build_measurements_url("https://h", "/m/{stationId}/from/{from}/to/{to}", "7", now, 24)
     assert url2 == "https://h/m/7/from/2026-12-02T10:00/to/2026-12-03T10:00"
+
+
+def test_ebikes_never_exceed_available_vehicles():
+    doc = {"data": {"stations": [{"station_id": "9", "num_vehicles_available": 3, "num_docks_available": 10,
+           "vehicle_types_available": [{"vehicle_type_id": "ebike", "count": 5}], "last_reported": "2026-12-03T10:00:00Z"}]}}
+    st = parse_station_status(doc, {"ebike"})[0]
+    assert (st.bikes_available, st.ebikes_available) == (3, 3)
