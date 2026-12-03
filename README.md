@@ -15,6 +15,7 @@ automatically (first time ≈ 3–5 min; a 4-core machine is faster). When it fi
 - **8080 — API Gateway + Swagger** → add `/api/docs` to the URL
 
 Restart at any time with `bash scripts/start.sh` (add `--logs` to follow logs).
+Guided end-to-end test of the whole API: `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
 Optional: put `ORS_API_KEY` (real street routing) and `OPENAI_API_KEY` (assistant) in `.env`,
 then run `docker compose up -d` again.
 
