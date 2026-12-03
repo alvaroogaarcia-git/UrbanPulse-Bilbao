@@ -156,7 +156,7 @@ evolutions, not needed by the core requirements.
 | Bilbaobizi (GBFS v3.0) | `https://bilbao.publicbikesystem.net/customer/gbfs/v3.0/gbfs.json` → `station_information`, `station_status` | JSON (GBFS) | every 60 s (respects `ttl`) | CC BY 4.0 |
 | Open Data Euskadi: air quality | REST API `https://api.euskadi.eus/air-quality` (docs: `opendata.euskadi.eus/api-air-quality`) + station catalogue `estaciones.json` | JSON | hourly (values are hourly averages) | CC BY 4.0 (attribution: "Open Data Euskadi") |
 | OpenRouteService | `https://api.openrouteservice.org/v2/directions/{profile}/geojson`, `/geocode/search` | GeoJSON | on demand (cached 10 min) | Free API key; OSM data under ODbL |
-| OpenStreetMap tiles | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | PNG | client-side | ODbL, "© OpenStreetMap contributors" |
+| Base map tiles (CARTO Voyager, OSM data) | `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png` | PNG | client-side | ODbL, "© OpenStreetMap contributors © CARTO" |
 
 *Robustness.* The air-quality adapter is isolated and configurable (`EUSKADI_AQ_MEASUREMENTS_PATH`, default
 `/stations/{stationId}/measurements`); if the live API fails or changes its fields, the service falls back
