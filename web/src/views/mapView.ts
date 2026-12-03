@@ -28,7 +28,7 @@ export function createMapView(root: HTMLElement) {
     </aside>
     <div id="map" class="map" role="application" aria-label="Map of Bilbao"></div>`;
 
-  const map = L.map(qs(root, '#map'), { zoomControl: true }).setView(BILBAO, 14);
+  const map = L.map(qs<HTMLElement>(root, '#map'), { zoomControl: true }).setView(BILBAO, 14);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution:
@@ -36,7 +36,7 @@ export function createMapView(root: HTMLElement) {
       'Bilbaobizi (CC BY 4.0) · Open Data Euskadi (CC BY 4.0) · Routing © openrouteservice.org',
   }).addTo(map);
 
-  const layers = createDataLayers(map, qs(root, '#layer-status'));
+  const layers = createDataLayers(map, qs<HTMLElement>(root, '#layer-status'));
   const routePanel = createRoutePanel(root, map);
   createChatPanel(root, {
     onPlan: (plan) => routePanel.showPlan(plan),
