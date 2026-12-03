@@ -3,7 +3,7 @@ import pytest
 from app.geo import haversine_m, parse_bbox, polyline_length_m
 from app.routing.exposure import StationReading, eaqi_level, idw, route_exposure
 from app.routing.fallback import fallback_routes
-from app.routing.models import parse_ors_directions
+from app.routing.models import parse_ors_directions, parse_osrm_routes
 from app.routing.scoring import Candidate, co2_saved_g, score_alternatives
 
 MOYUA = (-2.9349, 43.2630)
@@ -97,3 +97,17 @@ def test_parse_ors_directions():
     assert routes[0].distance_m == pytest.approx(1450.2)
     assert routes[0].ascent_m == 12.0
     assert polyline_length_m(routes[0].coords) > 1000
+
+
+def test_parse_osrm_routes_and_ebike_speed():
+    doc = {"code": "Ok", "routes": [
+        {"geometry": {"type": "LineString", "coordinates": [[-2.9349, 43.263], [-2.94, 43.2635], [-2.9493, 43.2642]]},
+         "distance": 1380.5, "duration": 330.0},
+        {"geometry": {"type": "LineString", "coordinates": [[-2.9349, 43.263], [-2.9493, 43.2642]]},
+         "distance": 1500.0, "duration": 360.0},
+    ]}
+    bike = parse_osrm_routes(doc, "cycling")
+    ebike = parse_osrm_routes(doc, "ebike")
+    assert len(bike) == 2 and bike[0].distance_m == 1380.5 and bike[0].ascent_m == 0
+    assert ebike[0].duration_s < bike[0].duration_s
+    assert parse_osrm_routes({"code": "NoRoute", "routes": []}, "walking") == []

@@ -144,7 +144,7 @@ class RoutePlan(CamelModel):
     destination: LatLon
     mode: TravelMode
     priority: Priority
-    routing_source: Literal["ors", "fallback"]
+    routing_source: Literal["ors", "osrm", "fallback"]
     aq_reference_hour: datetime | None = None
     expires_at: datetime
     alternatives: list[RouteAlternative]
@@ -192,5 +192,5 @@ class Health(CamelModel):
     gbfs_last_success: datetime | None = None
     aq_last_success: datetime | None = None
     aq_last_status: str | None = None
-    routing: Literal["ors", "fallback"]
+    routing: Literal["ors", "osrm", "fallback"]
     assistant_enabled: bool

@@ -102,7 +102,8 @@ Diagrams: `docs/diagrams/*.mmd` (Mermaid source) + `*.png`.
 |---|---|---|---|
 | Bilbaobizi GBFS v3.0 (`bilbao.publicbikesystem.net/.../gbfs.json`) | bike stations, every 60 s | CC BY 4.0 | 6 demo stations (only if no live data was ever stored) |
 | Open Data Euskadi air quality (`api.euskadi.eus/air-quality` + `estaciones.json`) | hourly NO₂/PM10 | CC BY 4.0 — "Open Data Euskadi" | `AQ_MODE=auto`: demo hourly series for **Europa** and **Mazarredo** |
-| OpenRouteService | directions, elevation, geocoding | free API key; OSM data ODbL | geometric fallback routes + offline gazetteer |
+| OpenRouteService | directions, elevation, geocoding | free API key; OSM data ODbL | OSRM street routing → geometric fallback; offline gazetteer |
+| OSRM · routing.openstreetmap.de (FOSSGIS) | keyless bike/foot street routing with alternatives (no elevation) | OSM data ODbL, fair use | geometric fallback |
 | Base map tiles (OpenStreetMap data): Esri Streets · CyclOSM · OSM-HOT · OSM | base map in the browser, switchable in the map's layer control (choice remembered); `VITE_TILE_URL` adds a custom one | ODbL + provider attribution | switch provider in the layer control (public tile services change access rules: OSM blocks app domains, CARTO now needs a key) |
 | OpenAI (optional) | assistant (function calling) | paid API | endpoint returns 503 |
 
@@ -113,8 +114,8 @@ The air-quality adapter is isolated in `services/mobility-service/app/ingestion/
 (`ok` / `fallback` / `error`) and surfaced in `GET /api/mobility/health`.
 Demo data is flagged with `source: "mock"` in the API and "demo data" in the UI.
 
-Set `ORS_API_KEY` in `.env` for real street routing with elevation; without it
-routes are approximate (dashed on the map, with a notice).
+Routing chain: **OpenRouteService** (with `ORS_API_KEY`: streets + elevation) →
+**OSRM** (keyless: streets, no climb) → **geometric fallback** (offline; dashed on the map).
 
 ## Scoring (mobility-service)
 

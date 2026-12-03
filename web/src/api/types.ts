@@ -79,7 +79,7 @@ export interface RoutePlan {
   destination: LatLon;
   mode: TravelMode;
   priority: Priority;
-  routingSource: 'ors' | 'fallback';
+  routingSource: 'ors' | 'osrm' | 'fallback';
   aqReferenceHour: string | null;
   expiresAt: string;
   alternatives: RouteAlternative[];

@@ -39,6 +39,7 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key-change-me}
       ORS_API_KEY: ${ORS_API_KEY:-}
       ORS_FALLBACK_ON_ERROR: ${ORS_FALLBACK_ON_ERROR:-true}
+      OSRM_ENABLED: ${OSRM_ENABLED:-true}
       AQ_MODE: ${AQ_MODE:-auto}
       EUSKADI_AQ_BASE_URL: ${EUSKADI_AQ_BASE_URL:-https://api.euskadi.eus/air-quality}
       EUSKADI_AQ_MEASUREMENTS_PATH: ${EUSKADI_AQ_MEASUREMENTS_PATH:-/stations/{stationId}/measurements}

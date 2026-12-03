@@ -15,7 +15,7 @@ def health():
     body = {
         "status": "ok",
         "db": "up",
-        "routing": "ors" if s.ors_api_key else "fallback",
+        "routing": "ors" if s.ors_api_key else ("osrm" if s.osrm_enabled else "fallback"),
         "assistant_enabled": bool(s.openai_api_key),
     }
     if not ping():

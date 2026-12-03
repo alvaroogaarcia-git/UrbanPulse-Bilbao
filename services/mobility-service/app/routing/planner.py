@@ -7,7 +7,7 @@ from ..errors import AppError
 from ..geo import haversine_m, in_area, polyline_length_m, to_2d
 from .. import repo
 from ..schemas import RoutePlan, RoutePlanRequest
-from . import ors_client
+from . import ors_client, osrm_client
 from .exposure import route_exposure
 from .fallback import fallback_routes
 from .models import RawRoute
@@ -22,13 +22,21 @@ def _get_routes(req: RoutePlanRequest) -> tuple[list[RawRoute], str]:
     s = get_settings()
     o = (req.origin.lon, req.origin.lat)
     d = (req.destination.lon, req.destination.lat)
+    # 1) OpenRouteService (API key): street network + elevation
     if s.ors_api_key:
         try:
             return ors_client.directions(req.mode, o, d), "ors"
         except ors_client.OrsError as exc:
             if not s.ors_fallback_on_error:
                 raise AppError(502, "ROUTING_UPSTREAM_ERROR", str(exc)) from exc
-            log.warning("ORS failed, using geometric fallback: %s", exc)
+            log.warning("ORS failed, trying OSRM: %s", exc)
+    # 2) OSRM (keyless): street network, no elevation
+    if s.osrm_enabled:
+        try:
+            return osrm_client.directions(req.mode, o, d), "osrm"
+        except osrm_client.OsrmError as exc:
+            log.warning("OSRM failed, using geometric fallback: %s", exc)
+    # 3) Geometric approximation (offline)
     return fallback_routes(*o, *d, req.mode), "fallback"
 
 

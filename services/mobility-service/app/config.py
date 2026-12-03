@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     ors_api_key: str = ""
     ors_base_url: str = "https://api.openrouteservice.org"
     ors_fallback_on_error: bool = True
+    # Keyless street routing (OSRM on the FOSSGIS servers run by the OSM community)
+    osrm_enabled: bool = True
+    osrm_base_url: str = "https://routing.openstreetmap.de"
     plan_ttl_hours: int = 24
     sample_step_m: float = 50.0
 

@@ -20,6 +20,28 @@ class RawRoute:
     extra: dict = field(default_factory=dict)
 
 
+# OSRM servers per mode (routing.openstreetmap.de exposes one OSRM instance per profile)
+OSRM_PROFILES = {"walking": "routed-foot", "cycling": "routed-bike", "ebike": "routed-bike"}
+EBIKE_SPEEDUP = 15.0 / 19.0  # OSRM bike profile ≈ 15 km/h; e-bike ≈ 19 km/h
+
+
+def parse_osrm_routes(doc: dict, mode: str) -> list[RawRoute]:
+    """Parse an OSRM /route/v1 response requested with geometries=geojson&overview=full."""
+    if doc.get("code") != "Ok":
+        return []
+    routes: list[RawRoute] = []
+    for r in doc.get("routes", []):
+        geometry = r.get("geometry") or {}
+        coords = geometry.get("coordinates") or []
+        if geometry.get("type") != "LineString" or len(coords) < 2:
+            continue
+        duration = float(r.get("duration") or 0.0)
+        if mode == "ebike":
+            duration *= EBIKE_SPEEDUP
+        routes.append(RawRoute(coords=coords, distance_m=float(r.get("distance") or polyline_length_m(coords)), duration_s=duration))
+    return routes[:3]
+
+
 def parse_ors_directions(doc: dict) -> list[RawRoute]:
     """Parse an ORS /v2/directions/{profile}/geojson FeatureCollection."""
     routes: list[RawRoute] = []

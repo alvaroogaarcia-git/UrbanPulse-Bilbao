@@ -491,8 +491,11 @@ components:
         priority: { $ref: '#/components/schemas/Priority' }
         routingSource:
           type: string
-          enum: [ors, fallback]
-          description: fallback = geometric approximation (no ORS key, or ORS error with ORS_FALLBACK_ON_ERROR=true)
+          enum: [ors, osrm, fallback]
+          description: |
+            ors = OpenRouteService (API key; street network + elevation) ·
+            osrm = OSRM on routing.openstreetmap.de (keyless; street network, no elevation) ·
+            fallback = geometric approximation when both are unavailable
         aqReferenceHour: { type: string, format: date-time, nullable: true }
         expiresAt: { type: string, format: date-time }
         alternatives:
@@ -557,5 +560,5 @@ components:
         gbfsLastSuccess: { type: string, format: date-time, nullable: true }
         aqLastSuccess: { type: string, format: date-time, nullable: true }
         aqLastStatus: { type: string, enum: [ok, fallback, error], nullable: true }
-        routing: { type: string, enum: [ors, fallback] }
+        routing: { type: string, enum: [ors, osrm, fallback] }
         assistantEnabled: { type: boolean }

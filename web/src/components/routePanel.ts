@@ -186,8 +186,10 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
 
     const note =
       plan.routingSource === 'fallback'
-        ? `<p class="notice">Approximate routes: no OpenRouteService key configured, so paths do not follow streets and elevation is unknown.</p>`
-        : '';
+        ? `<p class="notice">Approximate routes: the routing services are unreachable, so paths do not follow streets and elevation is unknown.</p>`
+        : plan.routingSource === 'osrm'
+          ? `<p class="hint">Street routes by OSRM (OpenStreetMap). Climb is not available: add an OpenRouteService key to include elevation.</p>`
+          : '';
     results.innerHTML = `
       <div class="card">
         <h3>${plan.alternatives.length} option${plan.alternatives.length > 1 ? 's' : ''} · ${MODE_LABEL[plan.mode]}</h3>
