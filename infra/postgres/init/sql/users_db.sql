@@ -31,7 +31,7 @@ CREATE TABLE saved_route (
     distance_m       integer       NOT NULL CHECK (distance_m >= 0),
     duration_s       integer       NOT NULL CHECK (duration_s >= 0),
     ascent_m         integer       NOT NULL DEFAULT 0,
-    exposure_index   numeric(5,2),
+    exposure_index   numeric(6,3),
     co2_saved_g      integer       NOT NULL DEFAULT 0,
     path_geojson     jsonb         NOT NULL,
     source_plan_id   uuid,          -- logical reference to mobility_db.route_plan
@@ -47,7 +47,7 @@ CREATE TABLE trip (
     alt_index        smallint,
     mode             travel_mode   NOT NULL,
     distance_m       integer       NOT NULL CHECK (distance_m >= 0),
-    exposure_index   numeric(5,2),
+    exposure_index   numeric(6,3),
     co2_saved_g      integer       NOT NULL DEFAULT 0,
     travelled_at     timestamptz   NOT NULL DEFAULT now(),
     created_at       timestamptz   NOT NULL DEFAULT now(),
