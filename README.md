@@ -103,7 +103,7 @@ Diagrams: `docs/diagrams/*.mmd` (Mermaid source) + `*.png`.
 | Bilbaobizi GBFS v3.0 (`bilbao.publicbikesystem.net/.../gbfs.json`) | bike stations, every 60 s | CC BY 4.0 | 6 demo stations (only if no live data was ever stored) |
 | Open Data Euskadi air quality (`api.euskadi.eus/air-quality` + `estaciones.json`) | hourly NO₂/PM10 | CC BY 4.0 — "Open Data Euskadi" | `AQ_MODE=auto`: demo hourly series for **Europa** and **Mazarredo** |
 | OpenRouteService | directions, elevation, geocoding | free API key; OSM data ODbL | geometric fallback routes + offline gazetteer |
-| CARTO Voyager tiles (OpenStreetMap data) | base map (browser); `VITE_TILE_URL` to override | ODbL + CARTO attribution | — (tile.openstreetmap.org blocks app domains such as Codespaces) |
+| Base map tiles (OpenStreetMap data): Esri Streets · CyclOSM · OSM-HOT · OSM | base map in the browser, switchable in the map's layer control (choice remembered); `VITE_TILE_URL` adds a custom one | ODbL + provider attribution | switch provider in the layer control (public tile services change access rules: OSM blocks app domains, CARTO now needs a key) |
 | OpenAI (optional) | assistant (function calling) | paid API | endpoint returns 503 |
 
 The air-quality adapter is isolated in `services/mobility-service/app/ingestion/`
