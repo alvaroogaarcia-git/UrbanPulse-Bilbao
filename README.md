@@ -1,0 +1,187 @@
+# UrbanPulse Bilbao
+
+Health-aware sustainable mobility platform for Bilbao: live **Bilbaobizi** availability,
+hourly **air quality** (NO₂ / PM10) and up to three route alternatives scored by
+**pollution exposure, time, climb and CO₂ saved**. Microservices behind a Node.js API Gateway.
+
+## Run in GitHub Codespaces (zero setup)
+
+**Code → Codespaces → Create codespace on main.** The dev container installs Docker,
+Node 22 and Python 3.12, then `scripts/start.sh` builds and starts the whole stack
+automatically (first time ≈ 3–5 min; a 4-core machine is faster). When it finishes, the
+**Ports** tab shows:
+
+- **5173 — UrbanPulse SPA** (opens in the browser)
+- **8080 — API Gateway + Swagger** → add `/api/docs` to the URL
+
+Restart at any time with `bash scripts/start.sh` (add `--logs` to follow logs).
+Optional: put `ORS_API_KEY` (real street routing) and `OPENAI_API_KEY` (assistant) in `.env`,
+then run `docker compose up -d` again.
+
+## Quick start (local)
+
+Requirements: Docker with **Compose v2.24+** (Docker Desktop 4.27+).
+
+```bash
+cp .env.example .env        # optional: every variable has a dev default
+docker compose up --build
+```
+
+| URL | What |
+|---|---|
+| http://localhost:5173 | SPA (map, route planner, login, profile) |
+| http://localhost:8080/api/docs | Unified Swagger UI (gateway + both services) |
+| http://localhost:8080/api/health | Aggregated health |
+
+First start takes ~1–2 min (image builds + database init). The stack works **fully
+offline**: when an external source is unreachable the services fall back to
+clearly-labelled demo data (see *Data sources & fallbacks*).
+
+To reset the database: `docker compose down -v`.
+
+> Apple Silicon: `postgis/postgis` may run under amd64 emulation (slower first start, works).
+
+### Try the API from the terminal
+
+```bash
+# public: live layers
+curl -s localhost:8080/api/mobility/bike-stations | head -c 400; echo
+curl -s localhost:8080/api/mobility/air-quality/stations | head -c 400; echo
+
+# plan a route (Plaza Moyúa → San Mamés, by bike, cleanest air first)
+PLAN=$(curl -s -X POST localhost:8080/api/mobility/routes/plans -H 'Content-Type: application/json' \
+  -d '{"origin":{"lat":43.2630,"lon":-2.9349,"label":"Plaza Moyúa"},"destination":{"lat":43.2642,"lon":-2.9493,"label":"San Mamés"},"mode":"cycling","priority":"cleanest"}')
+PLAN_ID=$(echo "$PLAN" | python3 -c 'import sys,json;print(json.load(sys.stdin)["planId"])')
+
+# register (returns a JWT) and log the trip — metrics are fetched server-side
+TOKEN=$(curl -s -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"ana@example.es","password":"supersecret","displayName":"Ana","acceptPrivacyPolicy":true,"consentHistory":true}' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["accessToken"])')
+curl -s -X POST localhost:8080/api/users/me/trips -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d "{\"planId\":\"$PLAN_ID\",\"altIndex\":0}"; echo
+
+# orchestrated dashboard (gateway fans out to both services)
+curl -s localhost:8080/api/dashboard -H "Authorization: Bearer $TOKEN"; echo
+
+# internal endpoints are never exposed
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/api/mobility/internal/plans/$PLAN_ID/alternatives/0   # 404
+```
+
+## Architecture
+
+| Component | Stack | Port | Owns |
+|---|---|---|---|
+| `gateway` | Node.js 22 · Express · TypeScript · http-proxy-middleware · jsonwebtoken · express-rate-limit | 8080 (public) | — |
+| `services/user-service` | Node.js 22 · Express · TypeScript · pg · zod · bcryptjs · jsonwebtoken | 3001 (internal) | `users_db` |
+| `services/mobility-service` | Python 3.12 · FastAPI · SQLAlchemy Core · psycopg 3 · httpx · APScheduler | 8000 (internal) | `mobility_db` (PostGIS) |
+| `web` | HTML5 · TypeScript (ES modules) · Vite · Leaflet → served by nginx | 5173 → 80 | — |
+| `db` | PostgreSQL 16 + PostGIS 3.4, one instance, **two databases, two roles** | 5432 | — |
+
+Gateway routing (`api/gateway.openapi.yaml`):
+
+| Public prefix | Target | Auth |
+|---|---|---|
+| `/api/auth/*` | user-service `/auth/*` | public (rate-limited 20/min) |
+| `/api/users/*` | user-service `/users/*` | JWT → `X-User-Id` |
+| `/api/mobility/*` | mobility-service `/*` | public |
+| `/api/assistant/*` | mobility-service `/assistant/*` | JWT (rate-limited 10/min) |
+| `/api/dashboard` | **gateway orchestration** (`Promise.allSettled` over 5 calls) | JWT |
+| `/api/mobility/internal/*` | **blocked (404)** — also protected by `X-Internal-Key` | — |
+
+Security notes: clients can never send `X-User-Id` / `X-Internal-Key` (stripped at the
+edge); JWT is HS256 with issuer + audience; passwords use bcrypt (12 rounds); route
+metrics for saved routes/trips are fetched from the mobility service, never trusted
+from the client.
+
+Diagrams: `docs/diagrams/*.mmd` (Mermaid source) + `*.png`.
+
+## Data sources & fallbacks
+
+| Source | Use | Licence | If unavailable |
+|---|---|---|---|
+| Bilbaobizi GBFS v3.0 (`bilbao.publicbikesystem.net/.../gbfs.json`) | bike stations, every 60 s | CC BY 4.0 | 6 demo stations (only if no live data was ever stored) |
+| Open Data Euskadi air quality (`api.euskadi.eus/air-quality` + `estaciones.json`) | hourly NO₂/PM10 | CC BY 4.0 — "Open Data Euskadi" | `AQ_MODE=auto`: demo hourly series for **Europa** and **Mazarredo** |
+| OpenRouteService | directions, elevation, geocoding | free API key; OSM data ODbL | geometric fallback routes + offline gazetteer |
+| OpenStreetMap tiles | base map (browser) | ODbL | — |
+| OpenAI (optional) | assistant (function calling) | paid API | endpoint returns 503 |
+
+The air-quality adapter is isolated in `services/mobility-service/app/ingestion/`
+(`euskadi_aq.py` + defensive parsers in `parsers.py`). The measurements URL is
+`EUSKADI_AQ_BASE_URL + EUSKADI_AQ_MEASUREMENTS_PATH` with placeholders `{stationId}`,
+`{from}`, `{to}`, `{fromDate}`, `{toDate}`. Every run is logged in `ingestion_run`
+(`ok` / `fallback` / `error`) and surfaced in `GET /api/mobility/health`.
+Demo data is flagged with `source: "mock"` in the API and "demo data" in the UI.
+
+Set `ORS_API_KEY` in `.env` for real street routing with elevation; without it
+routes are approximate (dashed on the map, with a notice).
+
+## Scoring (mobility-service)
+
+- **Exposure:** each route is sampled every 50 m in PostGIS (`ST_LineInterpolatePoints`);
+  NO₂ and PM10 are interpolated by inverse-distance weighting from stations with data
+  ≤ 3 h old; `exposure_index` = mean of `(NO₂/25 + PM10/45)/2` (WHO 2021 24-h guidelines,
+  so 1.0 = at the guideline).
+- **CO₂ saved:** `distance_km × CAR_EF_G_PER_KM` (default **120 g CO₂/km**, reference
+  average car value from the European Environment Agency).
+- **Score** (lower is better): `w_t·duration + w_e·exposure + w_h·climb`, each normalised
+  to the best alternative; weights depend on priority (fastest / cleanest / balanced).
+
+## Repository layout
+
+```text
+urbanpulse-bilbao/
+├── docker-compose.yml            # dev stack (5 containers), defaults for every variable
+├── docker-compose.prod.yml       # + Caddy (HTTPS), only 80/443 published
+├── .env.example
+├── .github/workflows/ci.yml      # OpenAPI lint · pytest · node tests · web build · docker build
+├── api/                          # OpenAPI 3.0.3 contracts (source of truth)
+├── docs/diagrams/ · docs/presentation/
+├── infra/
+│   ├── postgres/init/20_urbanpulse.sh   # roles + databases + schemas (runs once)
+│   ├── postgres/init/sql/{users_db,mobility_db}.sql
+│   └── caddy/Caddyfile
+├── gateway/src/
+│   ├── app.ts                    # middleware order: request-id → CORS → strip trusted headers → block internal → docs → rate limit → JWT → proxies
+│   ├── security.ts               # isInternalPath (path-normalising), bearer parsing
+│   ├── middleware/core.ts        # requestId, requireAuth, errors, access log
+│   └── routes/{proxies,dashboard,health,docs}.ts
+├── services/user-service/src/
+│   ├── routes/{auth,users}.ts    # /auth/*, /users/me/*
+│   ├── services/{auth,user,route,trip}Service.ts
+│   ├── clients/mobilityClient.ts # X-Internal-Key call
+│   ├── schemas/index.ts          # zod (mirrors OpenAPI)
+│   └── mappers.ts
+├── services/mobility-service/app/
+│   ├── main.py · config.py · db.py · repo.py (SQL + PostGIS) · schemas.py (Pydantic)
+│   ├── routers/{bikes,air_quality,routes,geocode,internal,assistant,health}.py
+│   ├── ingestion/{scheduler,gbfs,euskadi_aq,parsers,mock_data,runlog}.py
+│   └── routing/{planner,ors_client,fallback,exposure,scoring,models}.py
+└── web/src/
+    ├── main.ts · router.ts (hash: #/map #/login #/profile)
+    ├── api/{client,types}.ts     # typed fetch wrapper
+    ├── views/{mapView,loginView,profileView}.ts
+    └── components/{layers,routePanel,chatPanel}.ts
+```
+
+## Development without Docker
+
+```bash
+# database only
+docker compose up db
+# mobility service
+cd services/mobility-service && pip install -r requirements.txt
+DATABASE_URL=postgresql+psycopg://mobility_svc:mobility_dev_pw@localhost:5432/mobility_db uvicorn app.main:app --reload
+# user service / gateway (each in its folder)
+npm install && npm run build && npm start      # see docker-compose.yml for the env variables
+# web
+cd web && npm install && npm run dev           # proxies /api to localhost:8080
+```
+
+Tests: `pytest -q` (mobility), `npm test` (gateway, user-service).
+
+## Conventions
+
+- JSON in `camelCase`, SQL in `snake_case`; coordinates WGS84 (`[lon, lat]` in GeoJSON).
+- Errors everywhere: `{ code, message, details?, requestId }`; `X-Request-Id` is propagated end to end.
+- No cross-database foreign keys: `source_plan_id` in `users_db` is a logical reference.
+- GDPR: trip history is opt-in (`consentHistory`), `GET /api/users/me/export`, `DELETE /api/users/me` (cascade).

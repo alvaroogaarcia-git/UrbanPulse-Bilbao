@@ -1,0 +1,116 @@
+# UrbanPulse Bilbao — local stack
+#   docker compose up --build
+#   SPA:       http://localhost:5173
+#   API + docs http://localhost:8080/api/docs
+#
+# Every variable has a development default, so the stack starts without a .env
+# file. Copy .env.example to .env to set real keys (ORS, OpenAI) and secrets.
+
+x-db-env: &db-env
+  USERS_DB_PASSWORD: ${USERS_DB_PASSWORD:-users_dev_pw}
+  MOBILITY_DB_PASSWORD: ${MOBILITY_DB_PASSWORD:-mobility_dev_pw}
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      <<: *db-env
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_pw}
+      POSTGRES_DB: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      # TCP check: the temporary server used during init only listens on the
+      # socket, so this succeeds only once init scripts have finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d mobility_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  mobility-service:
+    build: ./services/mobility-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://mobility_svc:${MOBILITY_DB_PASSWORD:-mobility_dev_pw}@db:5432/mobility_db
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key-change-me}
+      ORS_API_KEY: ${ORS_API_KEY:-}
+      ORS_FALLBACK_ON_ERROR: ${ORS_FALLBACK_ON_ERROR:-true}
+      AQ_MODE: ${AQ_MODE:-auto}
+      EUSKADI_AQ_BASE_URL: ${EUSKADI_AQ_BASE_URL:-https://api.euskadi.eus/air-quality}
+      EUSKADI_AQ_MEASUREMENTS_PATH: ${EUSKADI_AQ_MEASUREMENTS_PATH:-/stations/{stationId}/measurements}
+      EUSKADI_AQ_STATIONS_URL: ${EUSKADI_AQ_STATIONS_URL:-https://opendata.euskadi.eus/contenidos/ds_informes_estudios/calidad_aire_2026/es_def/adjuntos/estaciones.json}
+      GBFS_DISCOVERY_URL: ${GBFS_DISCOVERY_URL:-https://bilbao.publicbikesystem.net/customer/gbfs/v3.0/gbfs.json}
+      GBFS_MOCK_IF_EMPTY: ${GBFS_MOCK_IF_EMPTY:-true}
+      CAR_EF_G_PER_KM: ${CAR_EF_G_PER_KM:-120.0}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  user-service:
+    build:
+      context: .
+      dockerfile: services/user-service/Dockerfile
+    environment:
+      PORT: "3001"
+      DATABASE_URL: postgres://users_svc:${USERS_DB_PASSWORD:-users_dev_pw}@db:5432/users_db
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789abcdef}
+      JWT_EXPIRES_IN_S: ${JWT_EXPIRES_IN_S:-3600}
+      MOBILITY_URL: http://mobility-service:8000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key-change-me}
+    depends_on:
+      db:
+        condition: service_healthy
+      mobility-service:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    environment:
+      PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789abcdef}
+      USER_SERVICE_URL: http://user-service:3001
+      MOBILITY_SERVICE_URL: http://mobility-service:8000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - "8080:8080"
+    depends_on:
+      user-service:
+        condition: service_healthy
+      mobility-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  web:
+    build: ./web
+    ports:
+      - "5173:80"
+    depends_on:
+      gateway:
+        condition: service_started
+
+volumes:
+  pgdata:

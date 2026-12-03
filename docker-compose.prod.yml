@@ -1,0 +1,27 @@
+# Production override:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Only Caddy publishes ports (80/443). Requires a real .env (no dev defaults!).
+services:
+  db:
+    ports: !reset []
+  gateway:
+    ports: !reset []
+    environment:
+      CORS_ORIGINS: https://${DOMAIN}
+  web:
+    ports: !reset []
+  caddy:
+    image: caddy:2
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - gateway
+      - web
+volumes:
+  caddy_data:

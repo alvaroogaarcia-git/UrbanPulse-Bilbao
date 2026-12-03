@@ -1,0 +1,30 @@
+---
+title: "Use case: plan a healthy route and log the trip"
+---
+sequenceDiagram
+    autonumber
+    actor U as User (SPA)
+    participant GW as API Gateway (Node)
+    participant MS as Mobility Service (FastAPI)
+    participant ORS as OpenRouteService
+    participant MDB as mobility_db (PostGIS)
+    participant US as User Core Service (Node)
+    participant UDB as users_db
+
+    U->>GW: POST /api/mobility/routes/plans {origin, destination, mode, priority}
+    GW->>MS: POST /routes/plans (X-Request-Id)
+    MS->>ORS: POST /v2/directions/{profile}/geojson (alternatives, elevation)
+    ORS-->>MS: up to 3 LineStrings + ascent/descent
+    MS->>MDB: latest AQ per station · IDW along each route
+    MS->>MDB: INSERT route_plan + route_alternative
+    MS-->>GW: 201 {planId, alternatives[] scored, recommended}
+    GW-->>U: 201 (rendered on Leaflet map)
+
+    U->>GW: POST /api/users/me/trips {planId, altIndex} + Bearer JWT
+    GW->>GW: verify JWT → X-User-Id
+    GW->>US: POST /users/me/trips (X-User-Id)
+    US->>MS: GET /internal/plans/{planId}/alternatives/{altIndex} (X-Internal-Key)
+    MS-->>US: 200 {distanceM, exposure, co2SavedG, geometry}
+    US->>UDB: INSERT trip (metric snapshot)
+    US-->>GW: 201 Trip
+    GW-->>U: 201 → dashboard CO₂ total updated

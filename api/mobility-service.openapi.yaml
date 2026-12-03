@@ -1,0 +1,561 @@
+openapi: 3.0.3
+info:
+  title: UrbanPulse Bilbao — Mobility & Analytics Service
+  version: 0.1.0
+  description: |
+    Python + FastAPI service. Owns `mobility_db` (PostgreSQL + PostGIS).
+    Ingests Bilbaobizi GBFS v3.0 and Open Data Euskadi air-quality data,
+    plans routes through OpenRouteService and scores them by NO₂/PM10
+    exposure and CO₂ saved.
+
+    **Not publicly exposed.** Reached only through the API Gateway, which
+    rewrites `/api/mobility/*` → `/*` and `/api/assistant/*` → `/assistant/*`.
+    `/internal/*` is reachable only from the internal Docker network and
+    requires `X-Internal-Key`.
+
+    This contract is the design reference; at runtime FastAPI generates
+    `/openapi.json` and `/docs` from the Pydantic models, which must match it.
+servers:
+  - url: http://mobility-service:8000
+    description: Internal Docker network
+tags:
+  - name: Bikes
+  - name: Air quality
+  - name: Routes
+  - name: Geocoding
+  - name: Internal
+  - name: Assistant
+    description: Optional (LLM function calling)
+  - name: Health
+
+paths:
+  /bike-stations:
+    get:
+      tags: [Bikes]
+      summary: Bilbaobizi stations with latest availability (GeoJSON)
+      operationId: listBikeStations
+      parameters:
+        - $ref: '#/components/parameters/Bbox'
+        - name: min_bikes
+          in: query
+          schema: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: GeoJSON FeatureCollection of bike stations
+          content:
+            application/geo+json:
+              schema: { $ref: '#/components/schemas/BikeStationCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /bike-stations/summary:
+    get:
+      tags: [Bikes]
+      summary: City-wide totals (used by the gateway dashboard)
+      operationId: bikeSummary
+      responses:
+        '200':
+          description: Totals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BikeSummary' }
+
+  /air-quality/stations:
+    get:
+      tags: [Air quality]
+      summary: Air-quality stations with latest hourly values (GeoJSON)
+      operationId: listAqStations
+      parameters:
+        - $ref: '#/components/parameters/Bbox'
+      responses:
+        '200':
+          description: GeoJSON FeatureCollection of AQ stations
+          content:
+            application/geo+json:
+              schema: { $ref: '#/components/schemas/AqStationCollection' }
+
+  /air-quality/stations/{stationId}/measurements:
+    get:
+      tags: [Air quality]
+      summary: Hourly time series for a station
+      operationId: listAqMeasurements
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: pollutant
+          in: query
+          schema: { $ref: '#/components/schemas/Pollutant' }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Measurements ordered by time
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AqMeasurement' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /air-quality/summary:
+    get:
+      tags: [Air quality]
+      summary: Current city-wide AQ status (used by the gateway dashboard)
+      operationId: aqSummary
+      responses:
+        '200':
+          description: Summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AqSummary' }
+
+  /routes/plans:
+    post:
+      tags: [Routes]
+      summary: Plan up to 3 alternative routes and score them
+      description: |
+        Calls OpenRouteService (`alternative_routes`, `elevation=true`),
+        samples each LineString every 50 m, interpolates NO₂/PM10 (IDW) from
+        the latest hourly measurements and computes exposure, CO₂ saved and
+        a priority-weighted score. The plan is stored for 24 h.
+      operationId: createRoutePlan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoutePlanRequest' }
+      responses:
+        '201':
+          description: Plan created
+          headers:
+            Location:
+              schema: { type: string }
+              description: /routes/plans/{planId}
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoutePlan' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/UpstreamError' }
+
+  /routes/plans/{planId}:
+    get:
+      tags: [Routes]
+      summary: Retrieve a stored plan (24 h TTL)
+      operationId: getRoutePlan
+      parameters:
+        - $ref: '#/components/parameters/PlanId'
+      responses:
+        '200':
+          description: Plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoutePlan' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /geocode:
+    get:
+      tags: [Geocoding]
+      summary: Address / place autocomplete restricted to Bilbao (proxied to ORS)
+      operationId: geocode
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 120 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10, default: 5 }
+      responses:
+        '200':
+          description: Candidate places
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Place' }
+
+  /internal/plans/{planId}/alternatives/{altIndex}:
+    get:
+      tags: [Internal]
+      summary: Authoritative metrics of one alternative (called by User Core Service)
+      operationId: getAlternativeInternal
+      security:
+        - InternalKey: []
+      parameters:
+        - $ref: '#/components/parameters/PlanId'
+        - name: altIndex
+          in: path
+          required: true
+          schema: { type: integer, minimum: 0, maximum: 2 }
+      responses:
+        '200':
+          description: Alternative with plan context
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlternativeSnapshot' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /assistant/chat:
+    post:
+      tags: [Assistant]
+      summary: (Optional) Natural-language mobility assistant
+      description: |
+        Sends the conversation to the OpenAI API with function-calling tools
+        that map onto this service (`plan_route`, `get_air_quality`,
+        `find_bike_stations`). No personal identifiers are sent to the LLM.
+        Requires authentication at the gateway (X-User-Id present).
+      operationId: assistantChat
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatRequest' }
+      responses:
+        '200':
+          description: Assistant reply (may include a route plan)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '502':
+          description: LLM provider error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Assistant disabled (no OPENAI_API_KEY configured)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness + data freshness
+      operationId: health
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: Database unreachable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+components:
+  securitySchemes:
+    InternalKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Key
+
+  parameters:
+    Bbox:
+      name: bbox
+      in: query
+      description: minLon,minLat,maxLon,maxLat (WGS84)
+      schema: { type: string, example: '-2.98,43.24,-2.90,43.28' }
+    PlanId:
+      name: planId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    XUserId:
+      name: X-User-Id
+      in: header
+      required: true
+      description: Injected by the gateway after JWT validation
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: Invalid parameters
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found or expired
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unprocessable:
+      description: Origin/destination outside the Bilbao service area (ROUTE_OUT_OF_AREA) or closer than 50 m (ROUTE_TOO_SHORT)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UpstreamError:
+      description: OpenRouteService unavailable or quota exceeded
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: ROUTE_OUT_OF_AREA }
+        message: { type: string }
+        requestId: { type: string }
+
+    TravelMode:
+      type: string
+      enum: [walking, cycling, ebike]
+    Priority:
+      type: string
+      enum: [fastest, cleanest, balanced]
+    Pollutant:
+      type: string
+      enum: [NO2, PM10, PM2_5, O3]
+
+    LatLon:
+      type: object
+      required: [lat, lon]
+      properties:
+        lat: { type: number, format: double, minimum: -90, maximum: 90 }
+        lon: { type: number, format: double, minimum: -180, maximum: 180 }
+        label: { type: string, example: Plaza Moyúa }
+
+    PointGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { type: string, enum: [Point] }
+        coordinates:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: number }
+          description: '[lon, lat]'
+    LineStringGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { type: string, enum: [LineString] }
+        coordinates:
+          type: array
+          items:
+            type: array
+            minItems: 2
+            maxItems: 3
+            items: { type: number }
+            description: '[lon, lat, elevation?]'
+
+    BikeStationProperties:
+      type: object
+      properties:
+        stationId: { type: string }
+        name: { type: string }
+        capacity: { type: integer }
+        bikesAvailable: { type: integer }
+        ebikesAvailable: { type: integer }
+        docksAvailable: { type: integer }
+        isRenting: { type: boolean }
+        reportedAt: { type: string, format: date-time }
+        source: { type: string, enum: [gbfs, mock], description: mock = demo data used when the live feed is unreachable }
+    BikeStationFeature:
+      type: object
+      required: [type, geometry, properties]
+      properties:
+        type: { type: string, enum: [Feature] }
+        geometry: { $ref: '#/components/schemas/PointGeometry' }
+        properties: { $ref: '#/components/schemas/BikeStationProperties' }
+    BikeStationCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type: { type: string, enum: [FeatureCollection] }
+        dataUpdatedAt: { type: string, format: date-time }
+        features:
+          type: array
+          items: { $ref: '#/components/schemas/BikeStationFeature' }
+    BikeSummary:
+      type: object
+      properties:
+        stationsOnline: { type: integer }
+        bikesAvailable: { type: integer }
+        ebikesAvailable: { type: integer }
+        dataUpdatedAt: { type: string, format: date-time }
+
+    AqStationProperties:
+      type: object
+      properties:
+        stationId: { type: string }
+        name: { type: string }
+        municipality: { type: string }
+        stationType: { type: string }
+        measuredAt: { type: string, format: date-time }
+        no2: { type: number, nullable: true, description: µg/m³ hourly average }
+        pm10: { type: number, nullable: true, description: µg/m³ hourly average }
+        level:
+          type: string
+          enum: [good, fair, moderate, poor, very_poor, unknown]
+          description: European Air Quality Index (EEA) level, worst of NO₂/PM10
+        source: { type: string, enum: [euskadi, mock], description: mock = demo data (AQ_MODE=auto fallback or mock) }
+    AqStationFeature:
+      type: object
+      required: [type, geometry, properties]
+      properties:
+        type: { type: string, enum: [Feature] }
+        geometry: { $ref: '#/components/schemas/PointGeometry' }
+        properties: { $ref: '#/components/schemas/AqStationProperties' }
+    AqStationCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type: { type: string, enum: [FeatureCollection] }
+        dataUpdatedAt: { type: string, format: date-time }
+        features:
+          type: array
+          items: { $ref: '#/components/schemas/AqStationFeature' }
+    AqMeasurement:
+      type: object
+      properties:
+        measuredAt: { type: string, format: date-time }
+        pollutant: { $ref: '#/components/schemas/Pollutant' }
+        valueUgm3: { type: number }
+        validated: { type: boolean }
+    AqSummary:
+      type: object
+      properties:
+        referenceHour: { type: string, format: date-time }
+        avgNo2: { type: number }
+        avgPm10: { type: number }
+        worstStation:
+          type: object
+          properties:
+            stationId: { type: string }
+            name: { type: string }
+            level: { type: string }
+        source: { type: string, enum: [euskadi, mock] }
+
+    RoutePlanRequest:
+      type: object
+      required: [origin, destination, mode]
+      properties:
+        origin: { $ref: '#/components/schemas/LatLon' }
+        destination: { $ref: '#/components/schemas/LatLon' }
+        mode: { $ref: '#/components/schemas/TravelMode' }
+        priority:
+          allOf: [{ $ref: '#/components/schemas/Priority' }]
+          default: balanced
+    Exposure:
+      type: object
+      properties:
+        no2AvgUgm3: { type: number }
+        pm10AvgUgm3: { type: number }
+        index:
+          type: number
+          description: Time-weighted mean of concentration / WHO 2021 24-h guideline (1.0 = at guideline)
+    RouteAlternative:
+      type: object
+      required: [altIndex, geometry, distanceM, durationS]
+      properties:
+        altIndex: { type: integer, minimum: 0, maximum: 2 }
+        geometry: { $ref: '#/components/schemas/LineStringGeometry' }
+        distanceM: { type: integer }
+        durationS: { type: integer }
+        ascentM: { type: integer }
+        descentM: { type: integer }
+        exposure: { $ref: '#/components/schemas/Exposure' }
+        co2SavedG:
+          type: integer
+          description: Versus the same distance by car (configurable emission factor)
+        score: { type: number, description: Lower is better }
+        recommended: { type: boolean }
+    RoutePlan:
+      type: object
+      required: [planId, mode, priority, routingSource, alternatives]
+      properties:
+        planId: { type: string, format: uuid }
+        origin: { $ref: '#/components/schemas/LatLon' }
+        destination: { $ref: '#/components/schemas/LatLon' }
+        mode: { $ref: '#/components/schemas/TravelMode' }
+        priority: { $ref: '#/components/schemas/Priority' }
+        routingSource:
+          type: string
+          enum: [ors, fallback]
+          description: fallback = geometric approximation (no ORS key, or ORS error with ORS_FALLBACK_ON_ERROR=true)
+        aqReferenceHour: { type: string, format: date-time, nullable: true }
+        expiresAt: { type: string, format: date-time }
+        alternatives:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: { $ref: '#/components/schemas/RouteAlternative' }
+    AlternativeSnapshot:
+      allOf:
+        - $ref: '#/components/schemas/RouteAlternative'
+        - type: object
+          properties:
+            planId: { type: string, format: uuid }
+            mode: { $ref: '#/components/schemas/TravelMode' }
+            origin: { $ref: '#/components/schemas/LatLon' }
+            destination: { $ref: '#/components/schemas/LatLon' }
+
+    Place:
+      type: object
+      properties:
+        label: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+
+    ChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string, maxLength: 2000 }
+    ChatRequest:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/ChatMessage' }
+        context:
+          type: object
+          description: Optional map context (current position, selected mode)
+          properties:
+            position: { $ref: '#/components/schemas/LatLon' }
+            mode: { $ref: '#/components/schemas/TravelMode' }
+    ChatResponse:
+      type: object
+      properties:
+        reply: { type: string }
+        toolCalls:
+          type: array
+          items: { type: string }
+          description: Names of tools invoked (transparency)
+        routePlan:
+          allOf: [{ $ref: '#/components/schemas/RoutePlan' }]
+          nullable: true
+
+    Health:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        db: { type: string, enum: [up, down] }
+        gbfsLastSuccess: { type: string, format: date-time, nullable: true }
+        aqLastSuccess: { type: string, format: date-time, nullable: true }
+        aqLastStatus: { type: string, enum: [ok, fallback, error], nullable: true }
+        routing: { type: string, enum: [ors, fallback] }
+        assistantEnabled: { type: boolean }

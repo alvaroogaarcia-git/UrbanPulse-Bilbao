@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  openapi:
+    name: OpenAPI lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npx --yes @redocly/cli@latest lint api/gateway.openapi.yaml api/user-service.openapi.yaml api/mobility-service.openapi.yaml --skip-rule operation-4xx-response --skip-rule no-server-example.com
+
+  mobility-service:
+    name: Mobility service (Python)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: services/mobility-service } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q app
+      - run: pytest -q
+
+  node:
+    name: ${{ matrix.project }} (Node)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [gateway, services/user-service]
+    defaults: { run: { working-directory: '${{ matrix.project }}' } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+
+  web:
+    name: Web SPA build
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+
+  compose:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    needs: [mobility-service, node, web]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build

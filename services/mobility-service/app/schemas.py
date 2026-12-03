@@ -1,0 +1,196 @@
+"""Pydantic models — mirror api/mobility-service.openapi.yaml (camelCase JSON)."""
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+TravelMode = Literal["walking", "cycling", "ebike"]
+Priority = Literal["fastest", "cleanest", "balanced"]
+Pollutant = Literal["NO2", "PM10", "PM2_5", "O3"]
+AqLevel = Literal["good", "fair", "moderate", "poor", "very_poor", "unknown"]
+
+
+class CamelModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+# ---------------------------------------------------------------- GeoJSON
+class PointGeometry(CamelModel):
+    type: Literal["Point"] = "Point"
+    coordinates: list[float]
+
+
+class LineStringGeometry(CamelModel):
+    type: Literal["LineString"] = "LineString"
+    coordinates: list[list[float]]
+
+
+class LatLon(CamelModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    label: str | None = Field(default=None, max_length=200)
+
+
+# ---------------------------------------------------------------- Bikes
+class BikeStationProperties(CamelModel):
+    station_id: str
+    name: str
+    capacity: int | None = None
+    bikes_available: int | None = None
+    ebikes_available: int | None = None
+    docks_available: int | None = None
+    is_renting: bool | None = None
+    reported_at: datetime | None = None
+    source: str
+
+
+class BikeStationFeature(CamelModel):
+    type: Literal["Feature"] = "Feature"
+    geometry: PointGeometry
+    properties: BikeStationProperties
+
+
+class BikeStationCollection(CamelModel):
+    type: Literal["FeatureCollection"] = "FeatureCollection"
+    data_updated_at: datetime | None = None
+    features: list[BikeStationFeature]
+
+
+class BikeSummary(CamelModel):
+    stations_online: int
+    bikes_available: int
+    ebikes_available: int
+    data_updated_at: datetime | None = None
+
+
+# ---------------------------------------------------------- Air quality
+class AqStationProperties(CamelModel):
+    station_id: str
+    name: str
+    municipality: str | None = None
+    station_type: str | None = None
+    measured_at: datetime | None = None
+    no2: float | None = None
+    pm10: float | None = None
+    level: AqLevel
+    source: str
+
+
+class AqStationFeature(CamelModel):
+    type: Literal["Feature"] = "Feature"
+    geometry: PointGeometry
+    properties: AqStationProperties
+
+
+class AqStationCollection(CamelModel):
+    type: Literal["FeatureCollection"] = "FeatureCollection"
+    data_updated_at: datetime | None = None
+    features: list[AqStationFeature]
+
+
+class AqMeasurement(CamelModel):
+    measured_at: datetime
+    pollutant: Pollutant
+    value_ugm3: float
+    validated: bool
+
+
+class WorstStation(CamelModel):
+    station_id: str
+    name: str
+    level: AqLevel
+
+
+class AqSummary(CamelModel):
+    reference_hour: datetime | None = None
+    avg_no2: float | None = None
+    avg_pm10: float | None = None
+    worst_station: WorstStation | None = None
+    source: str | None = None
+
+
+# ---------------------------------------------------------------- Routes
+class RoutePlanRequest(CamelModel):
+    origin: LatLon
+    destination: LatLon
+    mode: TravelMode
+    priority: Priority = "balanced"
+
+
+class Exposure(CamelModel):
+    no2_avg_ugm3: float | None = None
+    pm10_avg_ugm3: float | None = None
+    index: float | None = None
+
+
+class RouteAlternative(CamelModel):
+    alt_index: int
+    geometry: LineStringGeometry
+    distance_m: int
+    duration_s: int
+    ascent_m: int
+    descent_m: int
+    exposure: Exposure
+    co2_saved_g: int
+    score: float
+    recommended: bool
+
+
+class RoutePlan(CamelModel):
+    plan_id: UUID
+    origin: LatLon
+    destination: LatLon
+    mode: TravelMode
+    priority: Priority
+    routing_source: Literal["ors", "fallback"]
+    aq_reference_hour: datetime | None = None
+    expires_at: datetime
+    alternatives: list[RouteAlternative]
+
+
+class AlternativeSnapshot(RouteAlternative):
+    plan_id: UUID
+    mode: TravelMode
+    origin: LatLon
+    destination: LatLon
+
+
+class Place(CamelModel):
+    label: str
+    lat: float
+    lon: float
+
+
+# -------------------------------------------------------------- Assistant
+class ChatMessage(CamelModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=2000)
+
+
+class ChatContext(CamelModel):
+    position: LatLon | None = None
+    mode: TravelMode | None = None
+
+
+class ChatRequest(CamelModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=20)
+    context: ChatContext | None = None
+
+
+class ChatResponse(CamelModel):
+    reply: str
+    tool_calls: list[str] = []
+    route_plan: RoutePlan | None = None
+
+
+# ---------------------------------------------------------------- Health
+class Health(CamelModel):
+    status: Literal["ok", "degraded"]
+    db: Literal["up", "down"]
+    gbfs_last_success: datetime | None = None
+    aq_last_success: datetime | None = None
+    aq_last_status: str | None = None
+    routing: Literal["ors", "fallback"]
+    assistant_enabled: bool

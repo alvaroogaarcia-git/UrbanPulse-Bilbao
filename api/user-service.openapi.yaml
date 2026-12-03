@@ -1,0 +1,488 @@
+openapi: 3.0.3
+info:
+  title: UrbanPulse Bilbao — User Core Service
+  version: 0.1.0
+  description: |
+    Node.js + Express (TypeScript) service. Owns `users_db` (PostgreSQL).
+    Registers users, issues JWT access tokens (HS256, 1 h), and manages
+    saved routes, logged trips and cumulative CO₂ statistics.
+
+    **Not publicly exposed.** The API Gateway strips the `/api` prefix
+    (`/api/auth/*` → `/auth/*`, `/api/users/*` → `/users/*`), validates the
+    JWT and injects `X-User-Id`. Route metrics are never trusted from the
+    client: on save, this service fetches them from the Mobility Service
+    (`GET /internal/plans/{planId}/alternatives/{altIndex}`).
+
+    Served at runtime with `swagger-ui-express` on `/docs`.
+servers:
+  - url: http://user-service:3001
+    description: Internal Docker network
+tags:
+  - name: Auth
+  - name: Profile
+  - name: Saved routes
+  - name: Trips
+  - name: Stats
+  - name: Health
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an account
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Account created; token returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Exchange credentials for a JWT
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /users/me:
+    get:
+      tags: [Profile]
+      summary: Current user profile
+      operationId: getMe
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Profile]
+      summary: Update profile / preferences / consent
+      operationId: updateMe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserUpdate' }
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    delete:
+      tags: [Profile]
+      summary: Delete account and all personal data (GDPR art. 17)
+      operationId: deleteMe
+      responses:
+        '204': { description: Account and related data deleted }
+
+  /users/me/export:
+    get:
+      tags: [Profile]
+      summary: Export all personal data as JSON (GDPR art. 20)
+      operationId: exportMe
+      responses:
+        '200':
+          description: Full export
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataExport' }
+
+  /users/me/routes:
+    get:
+      tags: [Saved routes]
+      summary: List saved routes
+      operationId: listSavedRoutes
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Page of saved routes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedRoutePage' }
+    post:
+      tags: [Saved routes]
+      summary: Save an alternative from a route plan
+      operationId: createSavedRoute
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavedRouteCreate' }
+      responses:
+        '201':
+          description: Saved
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedRoute' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Plan expired or alternative not found in Mobility Service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502': { $ref: '#/components/responses/UpstreamError' }
+
+  /users/me/routes/{routeId}:
+    parameters:
+      - name: routeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Saved routes]
+      summary: Saved route detail (includes GeoJSON path)
+      operationId: getSavedRoute
+      responses:
+        '200':
+          description: Saved route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedRoute' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Saved routes]
+      summary: Rename a saved route
+      operationId: renameSavedRoute
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedRoute' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Saved routes]
+      summary: Delete a saved route
+      operationId: deleteSavedRoute
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/me/trips:
+    get:
+      tags: [Trips]
+      summary: Travel history (only if consent_history = true)
+      operationId: listTrips
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Page of trips
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripPage' }
+    post:
+      tags: [Trips]
+      summary: Log a completed trip (from a plan alternative or a saved route)
+      operationId: createTrip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TripCreate' }
+      responses:
+        '201':
+          description: Trip logged
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trip' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403':
+          description: Travel history disabled (no GDPR consent)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/me/stats:
+    get:
+      tags: [Stats]
+      summary: Cumulative CO₂ saved, distance and exposure
+      operationId: getStats
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [week, month, year, all], default: all }
+      responses:
+        '200':
+          description: Aggregates
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserStats' }
+
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  db: { type: string, enum: [up, down] }
+
+security:
+  - GatewayUser: []
+
+components:
+  securitySchemes:
+    GatewayUser:
+      type: apiKey
+      in: header
+      name: X-User-Id
+      description: Injected by the API Gateway after validating the Bearer JWT
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+
+  responses:
+    BadRequest:
+      description: Validation error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Invalid credentials or missing identity
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Not found (or not owned by the user)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UpstreamError:
+      description: Mobility Service unavailable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: EMAIL_TAKEN }
+        message: { type: string }
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              issue: { type: string }
+        requestId: { type: string }
+
+    TravelMode:
+      type: string
+      enum: [walking, cycling, ebike]
+
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName, acceptPrivacyPolicy]
+      properties:
+        email: { type: string, format: email, maxLength: 255 }
+        password: { type: string, format: password, minLength: 8, maxLength: 72 }
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+        acceptPrivacyPolicy: { type: boolean, enum: [true], description: Must be true (GDPR information duty) }
+        consentHistory: { type: boolean, default: false, description: Opt-in to store trip history (required to log trips) }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+    AuthResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn, user]
+      properties:
+        accessToken: { type: string, description: 'JWT HS256 — claims: sub (user id), email, iat, exp' }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: integer, example: 3600 }
+        user: { $ref: '#/components/schemas/User' }
+
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        defaultMode: { $ref: '#/components/schemas/TravelMode' }
+        consentHistory: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    UserUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+        defaultMode: { $ref: '#/components/schemas/TravelMode' }
+        consentHistory: { type: boolean }
+
+    GeoJsonLineString:
+      type: object
+      properties:
+        type: { type: string, enum: [LineString] }
+        coordinates:
+          type: array
+          items:
+            type: array
+            items: { type: number }
+
+    SavedRouteCreate:
+      type: object
+      required: [planId, altIndex, name]
+      properties:
+        planId: { type: string, format: uuid }
+        altIndex: { type: integer, minimum: 0, maximum: 2 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+    SavedRoute:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mode: { $ref: '#/components/schemas/TravelMode' }
+        originLabel: { type: string }
+        origin:
+          type: object
+          properties: { lat: { type: number }, lon: { type: number } }
+        destinationLabel: { type: string }
+        destination:
+          type: object
+          properties: { lat: { type: number }, lon: { type: number } }
+        distanceM: { type: integer }
+        durationS: { type: integer }
+        ascentM: { type: integer }
+        exposureIndex: { type: number }
+        co2SavedG: { type: integer }
+        path: { $ref: '#/components/schemas/GeoJsonLineString' }
+        createdAt: { type: string, format: date-time }
+    SavedRoutePage:
+      type: object
+      properties:
+        total: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SavedRoute' }
+
+    TripCreate:
+      type: object
+      description: Provide either (planId + altIndex) or savedRouteId
+      oneOf:
+        - type: object
+          required: [planId, altIndex]
+          properties:
+            planId: { type: string, format: uuid }
+            altIndex: { type: integer, minimum: 0, maximum: 2 }
+            travelledAt: { type: string, format: date-time }
+        - type: object
+          required: [savedRouteId]
+          properties:
+            savedRouteId: { type: string, format: uuid }
+            travelledAt: { type: string, format: date-time }
+    Trip:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        savedRouteId: { type: string, format: uuid, nullable: true }
+        mode: { $ref: '#/components/schemas/TravelMode' }
+        distanceM: { type: integer }
+        exposureIndex: { type: number }
+        co2SavedG: { type: integer }
+        travelledAt: { type: string, format: date-time }
+    TripPage:
+      type: object
+      properties:
+        total: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Trip' }
+
+    UserStats:
+      type: object
+      properties:
+        period: { type: string }
+        trips: { type: integer }
+        distanceKm: { type: number }
+        co2SavedKg: { type: number }
+        avgExposureIndex: { type: number }
+        byMode:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              trips: { type: integer }
+              distanceKm: { type: number }
+
+    DataExport:
+      type: object
+      properties:
+        exportedAt: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/User' }
+        savedRoutes:
+          type: array
+          items: { $ref: '#/components/schemas/SavedRoute' }
+        trips:
+          type: array
+          items: { $ref: '#/components/schemas/Trip' }

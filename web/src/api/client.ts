@@ -1,0 +1,110 @@
+/** Typed fetch wrapper for the API Gateway (async/await, JWT, error mapping). */
+import { store } from '../state/store';
+import type {
+  AqStation,
+  AuthResponse,
+  BikeStation,
+  ChatMessage,
+  ChatResponse,
+  Dashboard,
+  FeatureCollection,
+  Page,
+  Place,
+  Priority,
+  RoutePlan,
+  SavedRoute,
+  TravelMode,
+  Trip,
+  User,
+  LatLon,
+} from './types';
+
+const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly details?: { field: string; issue: string }[],
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const token = store.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/api${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server. Is the stack running?');
+  }
+
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401 && token) {
+      store.logout();
+      if (location.hash !== '#/login') location.hash = '#/login';
+    }
+    throw new ApiError(
+      res.status,
+      data?.code ?? 'HTTP_ERROR',
+      data?.message ?? `Request failed (${res.status})`,
+      data?.details,
+    );
+  }
+  return data as T;
+}
+
+const qs = (params: Record<string, string | number | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+};
+
+export const api = {
+  // auth
+  register: (b: { email: string; password: string; displayName: string; acceptPrivacyPolicy: true; consentHistory: boolean }) =>
+    request<AuthResponse>('POST', '/auth/register', b),
+  login: (email: string, password: string) => request<AuthResponse>('POST', '/auth/login', { email, password }),
+
+  // profile
+  me: () => request<User>('GET', '/users/me'),
+  updateMe: (patch: Partial<Pick<User, 'displayName' | 'defaultMode' | 'consentHistory'>>) =>
+    request<User>('PATCH', '/users/me', patch),
+  deleteMe: () => request<void>('DELETE', '/users/me'),
+  exportMe: () => request<unknown>('GET', '/users/me/export'),
+  dashboard: () => request<Dashboard>('GET', '/dashboard'),
+
+  // saved routes & trips
+  savedRoutes: (limit = 50, offset = 0) => request<Page<SavedRoute>>('GET', `/users/me/routes${qs({ limit, offset })}`),
+  savedRoute: (id: string) => request<SavedRoute>('GET', `/users/me/routes/${id}`),
+  saveRoute: (planId: string, altIndex: number, name: string) =>
+    request<SavedRoute>('POST', '/users/me/routes', { planId, altIndex, name }),
+  renameRoute: (id: string, name: string) => request<SavedRoute>('PATCH', `/users/me/routes/${id}`, { name }),
+  deleteRoute: (id: string) => request<void>('DELETE', `/users/me/routes/${id}`),
+  logTripFromPlan: (planId: string, altIndex: number) => request<Trip>('POST', '/users/me/trips', { planId, altIndex }),
+  logTripFromSaved: (savedRouteId: string) => request<Trip>('POST', '/users/me/trips', { savedRouteId }),
+
+  // mobility (public)
+  bikeStations: () => request<FeatureCollection<BikeStation>>('GET', '/mobility/bike-stations'),
+  aqStations: () => request<FeatureCollection<AqStation>>('GET', '/mobility/air-quality/stations'),
+  geocode: (q: string) => request<Place[]>('GET', `/mobility/geocode${qs({ q })}`),
+  planRoute: (origin: LatLon, destination: LatLon, mode: TravelMode, priority: Priority) =>
+    request<RoutePlan>('POST', '/mobility/routes/plans', { origin, destination, mode, priority }),
+
+  // optional assistant
+  chat: (messages: ChatMessage[], mode?: TravelMode) =>
+    request<ChatResponse>('POST', '/assistant/chat', { messages, context: mode ? { mode } : undefined }),
+};

@@ -1,0 +1,347 @@
+openapi: 3.0.3
+info:
+  title: UrbanPulse Bilbao — Public API (API Gateway)
+  version: 0.1.0
+  description: |
+    **Single public entry point** (Node.js + Express + http-proxy-middleware).
+
+    Responsibilities:
+    - Validate `Authorization: Bearer <JWT>` (HS256, shared secret with the
+      User Core Service) on protected routes and inject `X-User-Id`.
+    - Generate/propagate `X-Request-Id`; CORS; rate limiting
+      (stricter on `/api/auth/*` and `/api/assistant/*`).
+    - Proxy with path rewrite:
+
+      | Public prefix        | Target service            | Rewritten to   | Auth     |
+      |----------------------|---------------------------|----------------|----------|
+      | `/api/auth/*`        | user-service:3001         | `/auth/*`      | public   |
+      | `/api/users/*`       | user-service:3001         | `/users/*`     | JWT      |
+      | `/api/mobility/*`    | mobility-service:8000     | `/*`           | public   |
+      | `/api/assistant/*`   | mobility-service:8000     | `/assistant/*` | JWT      |
+      | `/api/dashboard`     | **gateway (orchestration)** | —            | JWT      |
+
+    - Internal endpoints are **never** routed: the gateway registers a
+      `404` handler for `/api/mobility/internal/*` *before* the mobility proxy
+      (otherwise the `/api/mobility/* → /*` rewrite would expose them).
+      They are additionally protected by `X-Internal-Key`.
+    - `/api/mobility/air-quality/summary` and `/api/mobility/bike-stations/summary`
+      are reachable through the generic proxy but are primarily consumed by
+      `/api/dashboard`.
+    - Aggregated Swagger UI at `/api/docs` (gateway + both service contracts).
+
+    The detailed request/response schemas of proxied routes are defined in
+    `user-service.openapi.yaml` and `mobility-service.openapi.yaml`
+    (referenced below with relative `$ref`s).
+servers:
+  - url: http://localhost:8080
+    description: Local (docker compose)
+  - url: https://urbanpulse.example.eu
+    description: Production (placeholder domain)
+tags:
+  - name: Orchestration
+  - name: Auth (→ user-service)
+  - name: Users (→ user-service)
+  - name: Mobility (→ mobility-service)
+  - name: Assistant (→ mobility-service, optional)
+  - name: Health
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/dashboard:
+    get:
+      tags: [Orchestration]
+      summary: Aggregated dashboard (fan-out to both services)
+      description: |
+        Executed by the gateway with `Promise.allSettled` in parallel:
+        - user-service: `GET /users/me`, `GET /users/me/stats?period=month`,
+          `GET /users/me/trips?limit=5`
+        - mobility-service: `GET /air-quality/summary`, `GET /bike-stations/summary`
+
+        If a downstream call fails, the corresponding block is `null` and its
+        name is listed in `degraded` (HTTP 200). Timeout per call: 3 s.
+      operationId: getDashboard
+      responses:
+        '200':
+          description: Dashboard payload
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Aggregated health of gateway and services
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: All services up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: At least one service down
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+  # ---------- Proxied: user-service ----------
+  /api/auth/register:
+    post:
+      tags: [Auth (→ user-service)]
+      summary: Create an account
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/Register'
+      responses:
+        '201': { $ref: '#/components/responses/Auth' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/auth/login:
+    post:
+      tags: [Auth (→ user-service)]
+      summary: Obtain a JWT
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/Login'
+      responses:
+        '200': { $ref: '#/components/responses/Auth' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/users/me:
+    get:
+      tags: [Users (→ user-service)]
+      summary: Current profile — see user-service `GET /users/me`
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Users (→ user-service)]
+      summary: Update profile — see user-service `PATCH /users/me`
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+    delete:
+      tags: [Users (→ user-service)]
+      summary: Delete account (GDPR) — see user-service `DELETE /users/me`
+      responses:
+        '204': { description: Deleted }
+  /api/users/me/export:
+    get:
+      tags: [Users (→ user-service)]
+      summary: Export personal data (GDPR)
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/users/me/routes:
+    get:
+      tags: [Users (→ user-service)]
+      summary: List saved routes
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+    post:
+      tags: [Users (→ user-service)]
+      summary: Save a plan alternative {planId, altIndex, name}
+      responses:
+        '201': { $ref: '#/components/responses/Proxied' }
+  /api/users/me/routes/{routeId}:
+    parameters:
+      - name: routeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Users (→ user-service)]
+      summary: Saved route detail
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+    patch:
+      tags: [Users (→ user-service)]
+      summary: Rename saved route
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+    delete:
+      tags: [Users (→ user-service)]
+      summary: Delete saved route
+      responses:
+        '204': { description: Deleted }
+  /api/users/me/trips:
+    get:
+      tags: [Users (→ user-service)]
+      summary: Travel history
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+    post:
+      tags: [Users (→ user-service)]
+      summary: Log a trip {planId, altIndex} | {savedRouteId}
+      responses:
+        '201': { $ref: '#/components/responses/Proxied' }
+  /api/users/me/stats:
+    get:
+      tags: [Users (→ user-service)]
+      summary: Cumulative CO₂ / distance / exposure
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+
+  # ---------- Proxied: mobility-service ----------
+  /api/mobility/bike-stations:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Bilbaobizi stations (GeoJSON)
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/air-quality/stations:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: AQ stations with latest hourly NO₂/PM10 (GeoJSON)
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/air-quality/stations/{stationId}/measurements:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Hourly series for one station
+      security: []
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/routes/plans:
+    post:
+      tags: [Mobility (→ mobility-service)]
+      summary: Plan & score up to 3 alternatives
+      security: []
+      responses:
+        '201': { $ref: '#/components/responses/Proxied' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/mobility/routes/plans/{planId}:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Retrieve stored plan
+      security: []
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/geocode:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Place autocomplete (Bilbao)
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/assistant/chat:
+    post:
+      tags: [Assistant (→ mobility-service, optional)]
+      summary: LLM mobility assistant (function calling)
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+        '503': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  requestBodies:
+    Register:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: './user-service.openapi.yaml#/components/schemas/RegisterRequest' }
+    Login:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: './user-service.openapi.yaml#/components/schemas/LoginRequest' }
+
+  responses:
+    Auth:
+      description: Token + user
+      content:
+        application/json:
+          schema: { $ref: './user-service.openapi.yaml#/components/schemas/AuthResponse' }
+    Proxied:
+      description: Response body defined by the target service contract
+      content:
+        application/json:
+          schema: { type: object }
+    Unauthorized:
+      description: Missing, malformed or expired JWT
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: TOKEN_EXPIRED }
+        message: { type: string }
+        requestId: { type: string }
+
+    Dashboard:
+      type: object
+      required: [generatedAt, degraded]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        user:
+          nullable: true
+          allOf: [{ $ref: './user-service.openapi.yaml#/components/schemas/User' }]
+        stats:
+          nullable: true
+          allOf: [{ $ref: './user-service.openapi.yaml#/components/schemas/UserStats' }]
+        recentTrips:
+          type: array
+          nullable: true
+          items: { $ref: './user-service.openapi.yaml#/components/schemas/Trip' }
+        airQuality:
+          nullable: true
+          allOf: [{ $ref: './mobility-service.openapi.yaml#/components/schemas/AqSummary' }]
+        bikes:
+          nullable: true
+          allOf: [{ $ref: './mobility-service.openapi.yaml#/components/schemas/BikeSummary' }]
+        degraded:
+          type: array
+          description: Blocks that could not be fetched
+          items:
+            type: string
+            enum: [user, stats, recentTrips, airQuality, bikes]
+
+    Health:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        services:
+          type: object
+          properties:
+            userService: { type: string, enum: [up, down] }
+            mobilityService: { type: string, enum: [up, down] }
+        version: { type: string }

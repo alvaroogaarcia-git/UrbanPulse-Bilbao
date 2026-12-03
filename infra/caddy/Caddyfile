@@ -1,0 +1,18 @@
+# Production reverse proxy (docker-compose.prod.yml). Automatic HTTPS.
+# Replace the domain with yours; DNS A record must point to the VPS.
+{$DOMAIN:urbanpulse.example.eu} {
+	encode gzip
+	# API + docs → gateway (the only backend reachable from outside)
+	handle /api/* {
+		reverse_proxy gateway:8080
+	}
+	# Everything else → static SPA
+	handle {
+		reverse_proxy web:80
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

@@ -1,0 +1,62 @@
+---
+title: UrbanPulse Bilbao — Data Flow
+---
+flowchart TB
+    subgraph SRC["External sources"]
+        GBFS["Bilbaobizi GBFS v3.0<br/>station_information · station_status"]
+        AQ["Open Data Euskadi<br/>Air-quality API (hourly)"]
+        ORS["OpenRouteService<br/>directions + elevation"]
+    end
+
+    subgraph PY["Mobility Service — Python / FastAPI"]
+        ING["A · Ingestion jobs (APScheduler)<br/>fetch → validate → normalise<br/>→ UPSERT · log INGESTION_RUN"]
+        PLAN["B · Route planner<br/>1) ORS: up to 3 alternatives<br/>2) sample every 50 m (ST_LineInterpolatePoints)<br/>3) IDW NO₂/PM10 from AQ stations<br/>4) exposure · CO₂ saved · score"]
+        QRY["C · Read APIs<br/>bike-stations · air-quality (GeoJSON)"]
+        INT["D · Internal API<br/>/internal/plans/{id}/alternatives/{i}"]
+    end
+
+    MDB[("mobility_db + PostGIS<br/>BIKE_STATION(_STATUS)<br/>AQ_STATION · AQ_MEASUREMENT<br/>ROUTE_PLAN · ROUTE_ALTERNATIVE")]
+
+    subgraph NODE["Node.js tier"]
+        GW["API Gateway<br/>JWT check · proxy · /api/dashboard aggregation"]
+        US["User Core Service<br/>users · saved routes · trips · stats"]
+    end
+
+    UDB[("users_db<br/>APP_USER · SAVED_ROUTE · TRIP")]
+    WEB["Web Client (SPA · Leaflet)"]
+
+    GBFS -- "JSON every 60 s (honours ttl)" --> ING
+    AQ -- "JSON hourly (HH:15)" --> ING
+    ING -- "UPSERT stations<br/>INSERT status / measurements" --> MDB
+
+    WEB -- "1 · POST /api/mobility/routes/plans" --> GW
+    GW -- "1 · proxy" --> PLAN
+    PLAN -- "1a · request alternatives" --> ORS
+    PLAN -- "1b · read latest AQ ·<br/>write plan + alternatives" --> MDB
+    PLAN -- "1c · planId + scored GeoJSON" --> GW
+
+    WEB -- "2 · GET /api/mobility/bike-stations ·<br/>/api/mobility/air-quality/stations" --> GW
+    GW -- "2 · proxy" --> QRY
+    QRY -- "spatial SELECT (bbox)" --> MDB
+
+    WEB -- "3 · POST /api/users/me/routes | /trips<br/>{planId, altIndex}" --> GW
+    GW -- "3 · proxy + X-User-Id" --> US
+    US -- "3a · fetch authoritative metrics" --> INT
+    INT -- "SELECT alternative" --> MDB
+    US -- "3b · INSERT saved_route / trip" --> UDB
+
+    WEB -- "4 · GET /api/dashboard" --> GW
+    GW -- "4a · /users/me · /users/me/stats · /users/me/trips" --> US
+    GW -- "4b · /air-quality/summary · /bike-stations/summary" --> QRY
+    US -- "SELECT / aggregates" --> UDB
+
+    classDef ext fill:#F5F5F5,stroke:#777,color:#222
+    classDef py fill:#EAF7EE,stroke:#2E8B57,color:#0F3B22
+    classDef node fill:#FFF4E0,stroke:#D98E04,color:#3D2A00
+    classDef db fill:#F3EEFB,stroke:#6B4FA3,color:#2A1A4A
+    classDef client fill:#E8F1FB,stroke:#2F6DB5,color:#0B2545
+    class GBFS,AQ,ORS ext
+    class ING,PLAN,QRY,INT py
+    class GW,US node
+    class MDB,UDB db
+    class WEB client

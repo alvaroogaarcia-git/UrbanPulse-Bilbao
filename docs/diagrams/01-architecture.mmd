@@ -1,0 +1,63 @@
+---
+title: UrbanPulse Bilbao — Microservices Architecture
+---
+flowchart LR
+    %% ---------- CLIENT ----------
+    subgraph CLIENT["Client tier"]
+        WEB["<b>Web Client (SPA)</b><br/>HTML5 · TypeScript · Vite<br/>Leaflet.js · fetch() async/await"]
+    end
+
+    %% ---------- EDGE ----------
+    subgraph EDGE["Edge — single public entry point :8080"]
+        GW["<b>API Gateway</b><br/>Node.js · Express · http-proxy-middleware<br/>JWT validation · rate limiting · CORS<br/>X-Request-Id · X-User-Id propagation<br/><i>Orchestration: GET /api/dashboard</i>"]
+    end
+
+    %% ---------- SERVICES ----------
+    subgraph SVC["Internal Docker network (not publicly exposed)"]
+        US["<b>User Core Service</b> :3001<br/>Node.js · Express · TypeScript<br/>Auth (bcrypt + JWT issue) · Users<br/>Saved routes · Trips · CO₂ stats<br/>OpenAPI 3.0 → /docs"]
+        MS["<b>Mobility &amp; Analytics Service</b> :8000<br/>Python · FastAPI<br/>GBFS + AQ ingestion (APScheduler)<br/>Route planning + exposure/CO₂ scoring<br/>OpenAPI 3.0 → /docs"]
+    end
+
+    %% ---------- DATA ----------
+    subgraph DATA["PostgreSQL 16 instance — database-per-service"]
+        UDB[("<b>users_db</b><br/>owner: User Core Service<br/>users · saved_route · trip")]
+        MDB[("<b>mobility_db</b> + PostGIS<br/>owner: Mobility Service<br/>stations · measurements · route plans")]
+    end
+
+    %% ---------- EXTERNAL ----------
+    subgraph EXT["External data sources & services (outbound HTTPS)"]
+        GBFS["Bilbaobizi GBFS v3.0<br/>bike stations &amp; status"]
+        AQ["Open Data Euskadi<br/>Air-quality REST API (hourly)"]
+        ORS["OpenRouteService<br/>directions · elevation · geocoding"]
+        TILES["OpenStreetMap tiles"]
+        LLM["OpenAI API<br/>function calling<br/><i>(optional)</i>"]
+    end
+
+    WEB -- "HTTPS · REST/JSON · Bearer JWT<br/>/api/*" --> GW
+    WEB -. "HTTPS · map tiles" .-> TILES
+
+    GW -- "REST · /api/auth/* · /api/users/*<br/>→ /auth/* · /users/*" --> US
+    GW -- "REST · /api/mobility/* → /*<br/>/api/assistant/* → /assistant/*" --> MS
+
+    US -- "REST (internal)<br/>GET /internal/plans/{id}/alternatives/{i}<br/>X-Internal-Key" --> MS
+
+    US -- "SQL (pg)" --> UDB
+    MS -- "SQL + spatial (SQLAlchemy/GeoAlchemy2)" --> MDB
+
+    MS -- "poll 60 s · JSON" --> GBFS
+    MS -- "poll hourly · JSON" --> AQ
+    MS -- "on demand · GeoJSON" --> ORS
+    MS -. "on demand · JSON (optional)" .-> LLM
+
+    classDef client fill:#E8F1FB,stroke:#2F6DB5,color:#0B2545
+    classDef gw fill:#FFF4E0,stroke:#D98E04,color:#3D2A00
+    classDef svc fill:#EAF7EE,stroke:#2E8B57,color:#0F3B22
+    classDef db fill:#F3EEFB,stroke:#6B4FA3,color:#2A1A4A
+    classDef ext fill:#F5F5F5,stroke:#777,color:#222
+    classDef opt fill:#FFFFFF,stroke:#999,stroke-dasharray: 5 4,color:#555
+    class WEB client
+    class GW gw
+    class US,MS svc
+    class UDB,MDB db
+    class GBFS,AQ,ORS,TILES ext
+    class LLM opt

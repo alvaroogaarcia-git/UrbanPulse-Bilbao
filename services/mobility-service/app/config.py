@@ -1,0 +1,63 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=None, extra="ignore")
+
+    database_url: str = "postgresql+psycopg://mobility_svc:mobility_dev_pw@localhost:5432/mobility_db"
+    internal_api_key: str = "dev-internal-key-change-me"
+
+    # --- Ingestion ---
+    ingestion_enabled: bool = True
+    gbfs_discovery_url: str = "https://bilbao.publicbikesystem.net/customer/gbfs/v3.0/gbfs.json"
+    gbfs_interval_s: int = 60
+    gbfs_mock_if_empty: bool = True
+
+    aq_mode: Literal["auto", "live", "mock"] = "auto"
+    euskadi_aq_base_url: str = "https://api.euskadi.eus/air-quality"
+    euskadi_aq_measurements_path: str = "/stations/{stationId}/measurements"
+    euskadi_aq_stations_url: str = (
+        "https://opendata.euskadi.eus/contenidos/ds_informes_estudios/"
+        "calidad_aire_2026/es_def/adjuntos/estaciones.json"
+    )
+    aq_lookback_hours: int = 24
+    aq_max_age_hours: int = 3  # measurements older than this are ignored for scoring
+
+    http_timeout_s: float = 10.0
+
+    # --- Routing ---
+    ors_api_key: str = ""
+    ors_base_url: str = "https://api.openrouteservice.org"
+    ors_fallback_on_error: bool = True
+    plan_ttl_hours: int = 24
+    sample_step_m: float = 50.0
+
+    # Service area (Greater Bilbao) — WGS84
+    area_min_lon: float = -3.05
+    area_min_lat: float = 43.20
+    area_max_lon: float = -2.85
+    area_max_lat: float = 43.33
+
+    # --- CO2 (g CO2 / km). Car: EEA reference average. ---
+    car_ef_g_per_km: float = 120.0
+    ebike_ef_g_per_km: float = 0.0  # configurable; 0 = tailpipe-equivalent comparison
+
+    # --- Exposure reference values (µg/m³) — WHO 2021 24-h guidelines ---
+    who_no2_ugm3: float = 25.0
+    who_pm10_ugm3: float = 45.0
+
+    # --- Optional assistant ---
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4o-mini"
+
+    @property
+    def service_area(self) -> tuple[float, float, float, float]:
+        return (self.area_min_lon, self.area_min_lat, self.area_max_lon, self.area_max_lat)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

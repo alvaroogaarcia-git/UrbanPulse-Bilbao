@@ -1,0 +1,83 @@
+---
+title: "mobility_db  (PostgreSQL + PostGIS · owner: Mobility Service / FastAPI)"
+---
+erDiagram
+    BIKE_STATION ||--o{ BIKE_STATION_STATUS : "reports"
+    AQ_STATION ||--o{ AQ_MEASUREMENT : "measures"
+    ROUTE_PLAN ||--|{ ROUTE_ALTERNATIVE : "contains 1..3"
+
+    BIKE_STATION {
+        varchar station_id PK "GBFS station_id"
+        varchar name
+        geometry geom "Point, SRID 4326"
+        int capacity
+        varchar source "gbfs|mock"
+        timestamptz updated_at
+    }
+
+    BIKE_STATION_STATUS {
+        varchar station_id PK, FK
+        timestamptz reported_at PK "GBFS last_reported"
+        int bikes_available
+        int ebikes_available
+        int docks_available
+        boolean is_renting
+    }
+
+    AQ_STATION {
+        varchar station_id PK "Euskadi network id"
+        varchar name "e.g. Mazarredo, Europa"
+        varchar municipality
+        geometry geom "Point, SRID 4326"
+        varchar station_type "traffic|urban background|industrial"
+        varchar source "euskadi|mock"
+        boolean active
+    }
+
+    AQ_MEASUREMENT {
+        varchar station_id PK, FK
+        timestamptz measured_at PK "hourly average"
+        pollutant pollutant PK "NO2|PM10|PM2_5|O3"
+        numeric value_ugm3
+        boolean validated
+    }
+
+    ROUTE_PLAN {
+        uuid plan_id PK
+        geometry origin "Point, SRID 4326"
+        varchar origin_label
+        geometry destination "Point, SRID 4326"
+        varchar destination_label
+        travel_mode mode
+        route_priority priority "fastest|cleanest|balanced"
+        varchar routing_source "ors|fallback"
+        timestamptz aq_reference_hour "AQ data used for scoring"
+        timestamptz created_at
+        timestamptz expires_at "TTL 24 h"
+    }
+
+    ROUTE_ALTERNATIVE {
+        uuid plan_id PK, FK
+        smallint alt_index PK "0..2"
+        geometry geom "LineString, SRID 4326"
+        int distance_m
+        int duration_s
+        int ascent_m
+        int descent_m
+        numeric no2_avg_ugm3
+        numeric pm10_avg_ugm3
+        numeric exposure_index
+        int co2_saved_g
+        numeric score
+        boolean recommended
+    }
+
+    INGESTION_RUN {
+        bigint id PK
+        varchar source "gbfs|euskadi_aq"
+        timestamptz started_at
+        timestamptz finished_at
+        varchar status "running|ok|fallback|error"
+        int records
+        text error
+    }

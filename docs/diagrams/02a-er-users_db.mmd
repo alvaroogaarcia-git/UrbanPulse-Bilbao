@@ -1,0 +1,53 @@
+---
+title: "users_db  (PostgreSQL · owner: User Core Service / Node.js)"
+---
+erDiagram
+    APP_USER ||--o{ SAVED_ROUTE : "saves"
+    APP_USER ||--o{ TRIP : "logs"
+    SAVED_ROUTE |o--o{ TRIP : "may originate"
+
+    APP_USER {
+        uuid id PK
+        varchar email UK "255, lower-case"
+        varchar password_hash "bcrypt"
+        varchar display_name "80"
+        travel_mode default_mode "walking|cycling|ebike"
+        boolean consent_history "GDPR opt-in"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    SAVED_ROUTE {
+        uuid id PK
+        uuid user_id FK "ON DELETE CASCADE"
+        varchar name "100"
+        travel_mode mode
+        varchar origin_label
+        float8 origin_lat
+        float8 origin_lon
+        varchar dest_label
+        float8 dest_lat
+        float8 dest_lon
+        int distance_m
+        int duration_s
+        int ascent_m
+        numeric exposure_index "5,2"
+        int co2_saved_g
+        jsonb path_geojson "LineString snapshot"
+        uuid source_plan_id "logical ref -> mobility_db.route_plan"
+        timestamptz created_at
+    }
+
+    TRIP {
+        uuid id PK
+        uuid user_id FK "ON DELETE CASCADE"
+        uuid saved_route_id FK "nullable"
+        uuid source_plan_id "logical ref, nullable"
+        smallint alt_index "nullable"
+        travel_mode mode
+        int distance_m
+        numeric exposure_index "5,2"
+        int co2_saved_g
+        timestamptz travelled_at
+        timestamptz created_at
+    }
