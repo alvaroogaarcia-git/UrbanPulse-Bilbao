@@ -6,6 +6,7 @@
 #   API=https://mi-host/api bash scripts/demo.sh
 #   bash scripts/demo.sh --fast       # sin pausas entre pasos
 set -uo pipefail
+export PYTHONIOENCODING=utf-8 PYTHONUTF8=1
 
 API="${API:-http://localhost:8080/api}"
 PAUSE=1; [ "${1:-}" = "--fast" ] && PAUSE=0
@@ -26,7 +27,7 @@ req() { # req METHOD PATH [JSON_BODY] [TOKEN] [EXTRA_HEADER]
 }
 
 # py 'expresión python sobre d (el JSON de BODY)'
-py() { printf '%s' "$BODY" | python3 -c '
+py() { printf '%s' "$BODY" | "$PY" -c '
 import sys, json
 try:
     d = json.load(sys.stdin)
@@ -53,7 +54,13 @@ expect() { # expect CODE_ESPERADO "descripción"
 
 # ---------------------------------------------------------------- 0. pre-check
 echo "${B}UrbanPulse Bilbao — demo guiada${N}  (API: $API)"
-if ! command -v python3 >/dev/null; then echo "Necesito python3 para leer el JSON"; exit 1; fi
+# Python: "python3" en Linux/macOS; en Windows suele ser "python" (y "python3" puede ser
+# el acceso directo de Microsoft Store, que existe pero no funciona).
+PY=""
+for cand in python3 python; do
+  if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import json" >/dev/null 2>&1; then PY="$cand"; break; fi
+done
+[ -z "$PY" ] && { echo "Necesito Python 3 para leer el JSON (python.org)"; exit 1; }
 req GET /health
 if [ "$CODE" = "000" ]; then
   echo "${R}No hay respuesta en $API. Arranca antes el stack: bash scripts/start.sh${N}"; exit 1
