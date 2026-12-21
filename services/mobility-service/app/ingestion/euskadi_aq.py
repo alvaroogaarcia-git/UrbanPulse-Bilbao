@@ -5,13 +5,14 @@ Isolated adapter:
   2. hourly measurements (EUSKADI_AQ_BASE_URL +
      EUSKADI_AQ_MEASUREMENTS_PATH, placeholders below)     → AQ_MEASUREMENT
 
-Path placeholders: {stationId} {from} {to} (YYYY-MM-DDTHH:MM) {fromDate} {toDate}
-(YYYY-MM-DD). Example: /stations/{stationId}/measurements
+Path placeholders: {stationId} {from} {to} (YYYY-MM-DDTHH:MM, UTC) {fromDate} {toDate}
+(YYYY-MM-DD). Real API: /measurements/hourly/stations/{stationId}/from/{from}/to/{to}
+with numeric station ids from GET /stations (GeoJSON).
 
 AQ_MODE: auto (live, fall back to mock) · live · mock.
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 import httpx
 from sqlalchemy import text
@@ -22,7 +23,6 @@ from ..geo import in_area
 from . import runlog
 from .mock_data import MOCK_AQ_STATIONS, mock_aq_readings
 from .parsers import (
-    LOCAL_TZ,
     AqReading,
     AqStationInfo,
     build_measurements_url,
@@ -72,7 +72,7 @@ def _store(stations: list[AqStationInfo], readings: dict[str, list[AqReading]], 
 
 def ingest_live() -> int:
     s = get_settings()
-    now = datetime.now(LOCAL_TZ)
+    now = datetime.now(timezone.utc)  # the API takes from/to in UTC
     with httpx.Client(timeout=s.http_timeout_s, follow_redirects=True,
                       headers={"Accept": "application/json", "User-Agent": "UrbanPulseBilbao/0.1"}) as client:
         cat = client.get(s.euskadi_aq_stations_url)

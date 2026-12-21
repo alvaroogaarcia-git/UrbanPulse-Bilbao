@@ -183,7 +183,7 @@ def _unwrap_list(doc) -> list:
     if isinstance(doc, list):
         return doc
     if isinstance(doc, dict):
-        for key in ("stations", "estaciones", "items", "data", "results", "measurements", "mediciones", "values"):
+        for key in ("features", "stations", "estaciones", "items", "data", "results", "measurements", "mediciones", "values"):
             v = doc.get(key)
             if isinstance(v, list):
                 return v
@@ -199,9 +199,14 @@ def parse_aq_stations(doc) -> list[AqStationInfo]:
     for item in _unwrap_list(doc):
         if not isinstance(item, dict):
             continue
+        # api.euskadi.eus/air-quality/stations: GeoJSON Feature {geometry, properties{id, name, location{municipality}}}
+        if isinstance(item.get("properties"), dict):
+            item = {**item["properties"], "geometry": item.get("geometry")}
+        if isinstance(item.get("location"), dict):
+            item = {**item, "municipality": item["location"].get("municipality")}
         lat = _to_float(_pick(item, "latitude", "lat", "latitud", "coordenadalatitud"))
         lon = _to_float(_pick(item, "longitude", "lon", "lng", "longitud", "coordenadalongitud"))
-        coords = _pick(item, "coordinates", "location", "coordenadas", "geometry")
+        coords = _pick(item, "geometry", "coordinates", "coordenadas", "location")
         if (lat is None or lon is None) and coords is not None:
             if isinstance(coords, dict):
                 if "coordinates" in coords and isinstance(coords["coordinates"], list):
@@ -235,17 +240,18 @@ def _opt_str(v) -> str | None:
 
 
 _POLLUTANT_PATTERNS = [
-    (re.compile(r"^no2"), "NO2"),
-    (re.compile(r"^pm10"), "PM10"),
-    (re.compile(r"^pm25|^pm2[,._]?5"), "PM2_5"),
-    (re.compile(r"^o3"), "O3"),
+    (re.compile(r"^no2$"), "NO2"),
+    (re.compile(r"^pm10$"), "PM10"),
+    (re.compile(r"^pm25$"), "PM2_5"),
+    (re.compile(r"^o3$"), "O3"),
 ]
 
 
 def normalise_pollutant(name) -> str | None:
     if name is None:
         return None
-    key = _norm_key(name)
+    # "NO2 (µg/m3)" → "no2"; "PM2,5" → "pm25"; "O3 8h" → "o38h" (8-hour mean: not hourly O3)
+    key = _norm_key(str(name).split("(")[0])
     for pattern, canonical in _POLLUTANT_PATTERNS:
         if pattern.search(key):
             return canonical
@@ -296,6 +302,13 @@ def parse_aq_measurements(doc) -> list[AqReading]:
     readings: list[AqReading] = []
     for item in _unwrap_list(doc):
         if not isinstance(item, dict):
+            continue
+        # api.euskadi.eus hourly: [{date, station: [{id, name, measurements: [...]}]}]
+        nested_stations = item.get("station") if isinstance(item.get("station"), list) else item.get("stations")
+        if isinstance(nested_stations, list):
+            for st in nested_stations:
+                if isinstance(st, dict):
+                    readings.extend(parse_aq_measurements([{"date": item.get("date"), **st}]))
             continue
         dt = _row_datetime(item)
 

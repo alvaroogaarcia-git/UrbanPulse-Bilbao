@@ -101,7 +101,7 @@ Diagrams: `docs/diagrams/*.mmd` (Mermaid source) + `*.png`.
 | Source | Use | Licence | If unavailable |
 |---|---|---|---|
 | Bilbaobizi GBFS v3.0 (`bilbao.publicbikesystem.net/.../gbfs.json`) | bike stations, every 60 s | CC BY 4.0 | 6 demo stations (only if no live data was ever stored) |
-| Open Data Euskadi air quality (`api.euskadi.eus/air-quality` + `estaciones.json`) | hourly NO₂/PM10 | CC BY 4.0 — "Open Data Euskadi" | `AQ_MODE=auto`: demo hourly series for **Europa** and **Mazarredo** |
+| Open Data Euskadi air quality (`api.euskadi.eus/air-quality`: `/stations` + `/measurements/hourly/stations/{id}/from/{from}/to/{to}`) | hourly NO₂/PM10 for every station in Greater Bilbao | CC BY 4.0 — "Open Data Euskadi" | `AQ_MODE=auto`: demo hourly series for **Europa** and **Mazarredo** |
 | OpenRouteService | directions, elevation, geocoding | free API key; OSM data ODbL | OSRM street routing → geometric fallback; offline gazetteer |
 | OSRM · routing.openstreetmap.de (FOSSGIS) | keyless bike/foot street routing with alternatives (no elevation) | OSM data ODbL, fair use | geometric fallback |
 | Base map tiles (OpenStreetMap data): Esri Streets · CyclOSM · OSM-HOT · OSM | base map in the browser, switchable in the map's layer control (choice remembered); `VITE_TILE_URL` adds a custom one | ODbL + provider attribution | switch provider in the layer control (public tile services change access rules: OSM blocks app domains, CARTO now needs a key) |
@@ -110,7 +110,7 @@ Diagrams: `docs/diagrams/*.mmd` (Mermaid source) + `*.png`.
 The air-quality adapter is isolated in `services/mobility-service/app/ingestion/`
 (`euskadi_aq.py` + defensive parsers in `parsers.py`). The measurements URL is
 `EUSKADI_AQ_BASE_URL + EUSKADI_AQ_MEASUREMENTS_PATH` with placeholders `{stationId}`,
-`{from}`, `{to}`, `{fromDate}`, `{toDate}`. Every run is logged in `ingestion_run`
+`{from}`, `{to}` (UTC), `{fromDate}`, `{toDate}`; station ids are the numeric ids of `GET /stations`. Every run is logged in `ingestion_run`
 (`ok` / `fallback` / `error`) and surfaced in `GET /api/mobility/health`.
 Demo data is flagged with `source: "mock"` in the API and "demo data" in the UI.
 

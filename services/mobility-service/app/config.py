@@ -18,11 +18,8 @@ class Settings(BaseSettings):
 
     aq_mode: Literal["auto", "live", "mock"] = "auto"
     euskadi_aq_base_url: str = "https://api.euskadi.eus/air-quality"
-    euskadi_aq_measurements_path: str = "/stations/{stationId}/measurements"
-    euskadi_aq_stations_url: str = (
-        "https://opendata.euskadi.eus/contenidos/ds_informes_estudios/"
-        "calidad_aire_2026/es_def/adjuntos/estaciones.json"
-    )
+    euskadi_aq_measurements_path: str = "/measurements/hourly/stations/{stationId}/from/{from}/to/{to}"
+    euskadi_aq_stations_url: str = "https://api.euskadi.eus/air-quality/stations"
     aq_lookback_hours: int = 24
     aq_max_age_hours: int = 3  # measurements older than this are ignored for scoring
 

@@ -169,3 +169,52 @@ def test_ebikes_never_exceed_available_vehicles():
            "vehicle_types_available": [{"vehicle_type_id": "ebike", "count": 5}], "last_reported": "2026-12-03T10:00:00Z"}]}}
     st = parse_station_status(doc, {"ebike"})[0]
     assert (st.bikes_available, st.ebikes_available) == (3, 3)
+
+
+# ------------------------------------------- real api.euskadi.eus shapes ----
+API_STATIONS = {"type": "FeatureCollection", "features": [
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-2.9349, 43.2668]},
+     "properties": {"id": "54", "name": "MAZARREDO", "address": "Alameda Mazarredo",
+                    "location": {"municipality": "Bilbao", "county": "Bizkaia", "municipalityId": "020", "countyId": "48"},
+                    "_links": {"self": {"id": "54", "name": "MAZARREDO", "href": "https://api.euskadi.eus/air-quality/stations/54"}}}},
+]}
+
+API_HOURLY = [
+    {"date": "2026-12-20T00:00:00Z", "station": [{"id": "54", "name": "MAZARREDO", "airQualityStation": "Buena", "measurements": [
+        {"name": "NO2", "value": 31.0, "unit": "µg/m3", "airquality": "Buena"},
+        {"name": "NOX", "value": 50.0, "unit": "µg/m3"},
+        {"name": "O3", "value": 40.0, "unit": "µg/m3", "airquality": "Buena"},
+        {"name": "O3 8h", "value": 55.0, "unit": "µg/m3"},
+        {"name": "PM10", "value": 18.0, "unit": "µg/m3", "airquality": "Buena"},
+        {"name": "Tº", "value": 8.5, "unit": "ºC"},
+    ]}]},
+    {"date": "2026-12-20T01:00:00Z", "station": [{"id": "54", "name": "MAZARREDO", "measurements": [
+        {"name": "NO2", "value": 27.0, "unit": "µg/m3"}, {"name": "PM10", "value": None, "unit": "µg/m3"}]}]},
+]
+
+
+def test_real_api_stations_geojson():
+    st = parse_aq_stations(API_STATIONS)
+    assert len(st) == 1
+    assert (st[0].station_id, st[0].name, st[0].municipality) == ("54", "MAZARREDO", "Bilbao")
+    assert (st[0].lon, st[0].lat) == (-2.9349, 43.2668)
+
+
+def test_real_api_hourly_measurements():
+    r = parse_aq_measurements(API_HOURLY)
+    got = sorted((x.measured_at.isoformat(), x.pollutant, x.value) for x in r)
+    assert got == [
+        ("2026-12-20T00:00:00+00:00", "NO2", 31.0),
+        ("2026-12-20T00:00:00+00:00", "O3", 40.0),     # "O3 8h" is NOT counted as O3
+        ("2026-12-20T00:00:00+00:00", "PM10", 18.0),
+        ("2026-12-20T01:00:00+00:00", "NO2", 27.0),    # null PM10 skipped
+    ]
+
+
+def test_real_api_measurements_url():
+    from app.ingestion.parsers import build_measurements_url
+
+    url = build_measurements_url("https://api.euskadi.eus/air-quality",
+                                 "/measurements/hourly/stations/{stationId}/from/{from}/to/{to}",
+                                 "54", datetime(2026, 12, 21, 8, 0, tzinfo=timezone.utc), 24)
+    assert url == "https://api.euskadi.eus/air-quality/measurements/hourly/stations/54/from/2026-12-20T08:00/to/2026-12-21T08:00"

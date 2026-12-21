@@ -42,8 +42,8 @@ services:
       OSRM_ENABLED: ${OSRM_ENABLED:-true}
       AQ_MODE: ${AQ_MODE:-auto}
       EUSKADI_AQ_BASE_URL: ${EUSKADI_AQ_BASE_URL:-https://api.euskadi.eus/air-quality}
-      EUSKADI_AQ_MEASUREMENTS_PATH: ${EUSKADI_AQ_MEASUREMENTS_PATH:-/stations/{stationId}/measurements}
-      EUSKADI_AQ_STATIONS_URL: ${EUSKADI_AQ_STATIONS_URL:-https://opendata.euskadi.eus/contenidos/ds_informes_estudios/calidad_aire_2026/es_def/adjuntos/estaciones.json}
+      EUSKADI_AQ_MEASUREMENTS_PATH: ${EUSKADI_AQ_MEASUREMENTS_PATH:-/measurements/hourly/stations/{stationId}/from/{from}/to/{to}}
+      EUSKADI_AQ_STATIONS_URL: ${EUSKADI_AQ_STATIONS_URL:-https://api.euskadi.eus/air-quality/stations}
       GBFS_DISCOVERY_URL: ${GBFS_DISCOVERY_URL:-https://bilbao.publicbikesystem.net/customer/gbfs/v3.0/gbfs.json}
       GBFS_MOCK_IF_EMPTY: ${GBFS_MOCK_IF_EMPTY:-true}
       CAR_EF_G_PER_KM: ${CAR_EF_G_PER_KM:-120.0}

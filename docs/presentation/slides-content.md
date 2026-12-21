@@ -154,7 +154,7 @@ evolutions, not needed by the core requirements.
 | Source | Endpoint | Format | Frequency | Licence |
 |---|---|---|---|---|
 | Bilbaobizi (GBFS v3.0) | `https://bilbao.publicbikesystem.net/customer/gbfs/v3.0/gbfs.json` → `station_information`, `station_status` | JSON (GBFS) | every 60 s (respects `ttl`) | CC BY 4.0 |
-| Open Data Euskadi: air quality | REST API `https://api.euskadi.eus/air-quality` (docs: `opendata.euskadi.eus/api-air-quality`) + station catalogue `estaciones.json` | JSON | hourly (values are hourly averages) | CC BY 4.0 (attribution: "Open Data Euskadi") |
+| Open Data Euskadi: air quality | REST API `https://api.euskadi.eus/air-quality`: `GET /stations` (GeoJSON, 62 stations) + `GET /measurements/hourly/stations/{id}/from/{from}/to/{to}` | JSON | hourly (values are hourly averages) | CC BY 4.0 (attribution: "Open Data Euskadi") |
 | OpenRouteService | `https://api.openrouteservice.org/v2/directions/{profile}/geojson`, `/geocode/search` | GeoJSON | on demand (cached 10 min) | Free API key; OSM data under ODbL |
 | Base map tiles (OSM data: Esri Streets, CyclOSM, OSM-HOT — user-selectable) | e.g. `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}` | PNG | client-side | ODbL + provider attribution |
 
