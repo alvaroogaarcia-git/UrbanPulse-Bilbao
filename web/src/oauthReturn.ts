@@ -1,13 +1,14 @@
 /** Handles the redirect back from a social sign-in: #/oauth?token=…&expiresIn=… or #/oauth?error=… */
 import { api } from './api/client';
 import { toast } from './format';
+import { t, type Key } from './i18n';
 import { store } from './state/store';
 
-const MESSAGES: Record<string, string> = {
-  access_denied: "Sign-in didn't complete. You can try again or use another way to log in.",
-  email_not_verified: 'An account with this email already exists. Log in with your password.',
-  invalid_state: 'The sign-in link expired or was opened twice. Please try again.',
-  provider_disabled: 'That sign-in option is not configured on this server.',
+const MESSAGES: Record<string, Key> = {
+  access_denied: 'oauth.denied',
+  email_not_verified: 'oauth.emailNotVerified',
+  invalid_state: 'oauth.invalidState',
+  provider_disabled: 'oauth.disabled',
 };
 
 export async function completeOAuthReturn(): Promise<void> {
@@ -19,15 +20,15 @@ export async function completeOAuthReturn(): Promise<void> {
   const error = params.get('error');
   const token = params.get('token');
   if (error || !token) {
-    toast(MESSAGES[error ?? ''] ?? 'Sign-in failed. Please try again or use your email and password.', 'error');
+    toast(t(MESSAGES[error ?? ''] ?? 'oauth.failed'), 'error');
     return;
   }
   try {
     const user = await api.meWithToken(token);
     store.login(token, user, Number(params.get('expiresIn') ?? 3600));
-    toast(params.get('created') === 'true' ? `Welcome to UrbanPulse, ${user.displayName}!` : `Welcome back, ${user.displayName}!`, 'success');
+    toast(t(params.get('created') === 'true' ? 'login.welcomeNew' : 'login.welcomeBack', { name: user.displayName }), 'success');
     history.replaceState(null, '', `${location.pathname}${location.search}#/profile`);
   } catch {
-    toast('Sign-in failed. Please try again.', 'error');
+    toast(t('oauth.failed'), 'error');
   }
 }

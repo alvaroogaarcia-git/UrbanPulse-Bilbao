@@ -3,6 +3,7 @@
 Runs at start-up and once a day. Data: CC0 (Wikidata); images from Wikimedia
 Commons (license per file, linked from the popup).
 """
+import json
 import logging
 
 import httpx
@@ -18,13 +19,16 @@ from .parsers import PoiInfo, parse_wikidata_pois, wikidata_sparql_query
 log = logging.getLogger("ingestion.wikidata")
 
 _UPSERT = text("""
-    INSERT INTO poi (poi_id, name, description, category, geom, image_url, wikipedia_url, source, updated_at)
+    INSERT INTO poi (poi_id, name, description, category, geom, image_url, wikipedia_url, source, updated_at,
+                     names, descriptions, wikipedia_urls)
     VALUES (:poi_id, :name, :description, :category, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326),
-            :image_url, :wikipedia_url, :source, now())
+            :image_url, :wikipedia_url, :source, now(),
+            CAST(:names AS jsonb), CAST(:descriptions AS jsonb), CAST(:wikipedia_urls AS jsonb))
     ON CONFLICT (poi_id) DO UPDATE
        SET name = EXCLUDED.name, description = EXCLUDED.description, category = EXCLUDED.category,
            geom = EXCLUDED.geom, image_url = EXCLUDED.image_url, wikipedia_url = EXCLUDED.wikipedia_url,
-           source = EXCLUDED.source, updated_at = now()
+           source = EXCLUDED.source, updated_at = now(), names = EXCLUDED.names,
+           descriptions = EXCLUDED.descriptions, wikipedia_urls = EXCLUDED.wikipedia_urls
 """)
 
 
@@ -49,7 +53,9 @@ def fetch_live() -> list[PoiInfo]:
 
 def _store(pois: list[PoiInfo], source: str) -> int:
     with transaction() as conn:
-        conn.execute(_UPSERT, [{**p.__dict__, "source": source} for p in pois])
+        conn.execute(_UPSERT, [{**p.__dict__, "source": source,
+                                **{k: json.dumps(getattr(p, k)) if getattr(p, k) else None
+                                   for k in ("names", "descriptions", "wikipedia_urls")}} for p in pois])
         if source == "wikidata":
             # Live data replaces the demo set and items that disappeared from Wikidata
             conn.execute(text("DELETE FROM poi WHERE source = 'demo' OR (source = 'wikidata' AND NOT (poi_id = ANY(:ids)))"),
@@ -60,6 +66,7 @@ def _store(pois: list[PoiInfo], source: str) -> int:
 def run() -> None:
     s = get_settings()
     if not s.wikidata_enabled:
+        _embed_after()
         return
     run_id = runlog.start("wikidata")
     try:
@@ -74,3 +81,14 @@ def run() -> None:
             runlog.finish(run_id, "fallback", _store(MOCK_POIS, "demo"), error=str(exc))
         else:
             runlog.finish(run_id, "error", 0, error=str(exc))
+    _embed_after()
+
+
+def _embed_after() -> None:
+    """Refresh the semantic-search vectors of new or changed POIs (never fails the ingestion)."""
+    try:
+        from ..semantic import embed_pending
+
+        embed_pending()
+    except Exception as exc:  # model not available, etc.
+        log.warning("POI embeddings skipped: %s", exc)

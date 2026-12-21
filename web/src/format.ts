@@ -1,5 +1,6 @@
 /** Formatting + DOM helpers shared by the views. */
 import type { AqLevel, TravelMode } from './api/types';
+import { locale, t } from './i18n';
 
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
@@ -11,19 +12,19 @@ export const minutes = (s: number) => {
 };
 export const grams = (g: number) => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `${Math.round(g)} g`);
 export const time = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+  iso ? new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : '—';
 export const dateTime = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+  iso ? new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
-export const MODE_LABEL: Record<TravelMode, string> = { walking: 'Walk', cycling: 'Bike', ebike: 'E-bike' };
+export const MODE_LABEL: Record<TravelMode, string> = { walking: t('mode.walking'), cycling: t('mode.cycling'), ebike: t('mode.ebike') };
 
 export const LEVEL_LABEL: Record<AqLevel, string> = {
-  good: 'Good',
-  fair: 'Fair',
-  moderate: 'Moderate',
-  poor: 'Poor',
-  very_poor: 'Very poor',
-  unknown: 'No data',
+  good: t('level.good'),
+  fair: t('level.fair'),
+  moderate: t('level.moderate'),
+  poor: t('level.poor'),
+  very_poor: t('level.very_poor'),
+  unknown: t('level.unknown'),
 };
 
 /** Exposure index: 1.0 = WHO 2021 24-h guideline. */

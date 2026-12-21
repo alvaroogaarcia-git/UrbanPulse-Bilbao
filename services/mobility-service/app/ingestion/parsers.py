@@ -370,6 +370,10 @@ class PoiInfo:
     lat: float
     image_url: str | None
     wikipedia_url: str | None
+    # Multilingual data (es / eu / en) for the language selector and Linked Data
+    names: dict[str, str] | None = None
+    descriptions: dict[str, str] | None = None
+    wikipedia_urls: dict[str, str] | None = None
 
 
 # Wikidata classes (P31) we ingest → app category. Order = priority when an item has several.
@@ -393,21 +397,40 @@ _CATEGORY_RANK = {c: i for i, c in enumerate(dict.fromkeys(WIKIDATA_TYPES.values
 _WKT_POINT = re.compile(r"Point\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)", re.I)
 
 
+LANGS = ("es", "eu", "en")
+
+
 def wikidata_sparql_query(city_qid: str, limit: int = 1500) -> str:
-    """SPARQL: items located (transitively) in the city, with coordinates and a known type."""
+    """SPARQL: items located (transitively) in the city, with coordinates, a known type and
+    labels / descriptions / Wikipedia articles in Spanish, Basque and English."""
     types = " ".join(f"wd:{q}" for q in WIKIDATA_TYPES)
+    langs = "\n".join(
+        f"  OPTIONAL {{ ?item rdfs:label ?label_{l} FILTER(LANG(?label_{l}) = \"{l}\") }}\n"
+        f"  OPTIONAL {{ ?item schema:description ?desc_{l} FILTER(LANG(?desc_{l}) = \"{l}\") }}\n"
+        f"  OPTIONAL {{ ?article_{l} schema:about ?item ; schema:isPartOf <https://{l}.wikipedia.org/> }}"
+        for l in LANGS
+    )
+    sel = " ".join(f"?label_{l} ?desc_{l} ?article_{l}" for l in LANGS)
     return f"""
-SELECT ?item ?itemLabel ?itemDescription ?coord ?image ?article ?type WHERE {{
+SELECT ?item ?coord ?image ?type {sel} WHERE {{
   ?item wdt:P131* wd:{city_qid} ;
         wdt:P625 ?coord ;
         wdt:P31 ?type .
   VALUES ?type {{ {types} }}
   OPTIONAL {{ ?item wdt:P18 ?image }}
-  OPTIONAL {{ ?article schema:about ?item ; schema:isPartOf <https://es.wikipedia.org/> }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "es,eu,en". }}
+{langs}
 }}
 LIMIT {limit}
 """.strip()
+
+
+def pick_lang(values: dict[str, str] | None, lang: str, fallback: str | None = None) -> str | None:
+    """Value in the requested language, else Spanish, Basque, English, else the fallback."""
+    values = values or {}
+    for l in (lang, *LANGS):
+        if values.get(l):
+            return values[l]
+    return fallback
 
 
 def _binding(b: dict, key: str) -> str | None:
@@ -432,18 +455,31 @@ def parse_wikidata_pois(doc: dict) -> list[PoiInfo]:
         type_qid = (_binding(b, "type") or "").rsplit("/", 1)[-1]
         category = WIKIDATA_TYPES.get(type_qid)
         m = _WKT_POINT.search(_binding(b, "coord") or "")
-        name = _binding(b, "itemLabel")
-        if not qid.startswith("Q") or not category or not m or not name or name == qid:
-            continue  # unlabeled items come back with the QID as label
+        names = {l: v for l in LANGS if (v := _binding(b, f"label_{l}"))}
+        descs = {l: v for l in LANGS if (v := _binding(b, f"desc_{l}"))}
+        arts = {l: v for l in LANGS if (v := _binding(b, f"article_{l}"))}
+        # older result shape (label service): itemLabel / itemDescription / article
+        if not names and _binding(b, "itemLabel") and _binding(b, "itemLabel") != qid:
+            names = {"es": _binding(b, "itemLabel")}
+        if not descs and _binding(b, "itemDescription"):
+            descs = {"es": _binding(b, "itemDescription")}
+        if not arts and _binding(b, "article"):
+            arts = {"es": _binding(b, "article")}
+        name = pick_lang(names, "es")
+        if not qid.startswith("Q") or not category or not m or not name:
+            continue  # items without a label in es/eu/en are skipped
         poi = PoiInfo(
             poi_id=qid,
             name=name,
-            description=_binding(b, "itemDescription"),
+            description=pick_lang(descs, "es"),
             category=category,
             lon=float(m.group(1)),
             lat=float(m.group(2)),
             image_url=commons_thumbnail(_binding(b, "image")),
-            wikipedia_url=_binding(b, "article"),
+            wikipedia_url=pick_lang(arts, "es"),
+            names=names or None,
+            descriptions=descs or None,
+            wikipedia_urls=arts or None,
         )
         prev = best.get(qid)
         if prev is None or _CATEGORY_RANK[category] < _CATEGORY_RANK[prev.category]:

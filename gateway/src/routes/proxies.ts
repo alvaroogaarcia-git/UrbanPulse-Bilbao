@@ -12,10 +12,12 @@ import { config } from '../config.js';
  *   /api/users/*     → user-service/users/*
  *   /api/mobility/*  → mobility-service/*
  *   /api/assistant/* → mobility-service/assistant/*
+ *   /api/graphql     → mobility-service/graphql (exact path, query string kept)
  */
-function proxy(service: string, target: string): RequestHandler {
+function proxy(service: string, target: string, pathRewrite?: (path: string) => string): RequestHandler {
   return createProxyMiddleware({
     target,
+    ...(pathRewrite ? { pathRewrite } : {}),
     changeOrigin: true,
     xfwd: true,
     proxyTimeout: config().PROXY_TIMEOUT_MS,
@@ -47,5 +49,7 @@ export function buildProxies() {
     users: proxy('user-service', `${c.USER_SERVICE_URL}/users`),
     mobility: proxy('mobility-service', c.MOBILITY_SERVICE_URL),
     assistant: proxy('mobility-service', `${c.MOBILITY_SERVICE_URL}/assistant`),
+    // GraphQL lives at exactly /graphql: "/" → "/graphql", "/?query=…" → "/graphql?query=…"
+    graphql: proxy('mobility-service', c.MOBILITY_SERVICE_URL, (path) => `/graphql${path.replace(/^\/(?=\?|$)/, '')}`),
   };
 }

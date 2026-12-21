@@ -5,6 +5,7 @@ import type { LatLon, Place, Priority, RoutePlan, RoutePoi, SavedRoute, TravelMo
 import { store } from '../state/store';
 import { esc, exposureClass, grams, km, minutes, MODE_LABEL, qs, toast } from '../format';
 import { POI_COLOR, POI_LABEL, poiPopup } from './layers';
+import { t } from '../i18n';
 
 type Which = 'origin' | 'destination';
 
@@ -19,21 +20,21 @@ const PIN_SVG =
 
 export const routeFormHtml = `
   <form id="route-form" class="card" novalidate>
-    <h2>Plan a healthy route</h2>
+    <h2>${t('route.title')}</h2>
     ${(['origin', 'destination'] as const)
       .map(
         (w) => `
       <label class="field">
-        <span>${w === 'origin' ? 'From' : 'To'}</span>
+        <span>${w === 'origin' ? t('route.from') : t('route.to')}</span>
         <div class="input-row">
-          <input id="${w}" list="${w}-list" autocomplete="off" placeholder="${w === 'origin' ? 'e.g. Plaza Moyúa' : 'e.g. San Mamés'}" />
-          <button type="button" class="icon-btn" data-pick="${w}" title="Pick ${w} on the map" aria-label="Pick ${w} on the map">${PIN_SVG}</button>
+          <input id="${w}" list="${w}-list" autocomplete="off" placeholder="${w === 'origin' ? t('route.fromPh') : t('route.toPh')}" />
+          <button type="button" class="icon-btn" data-pick="${w}" title="${w === 'origin' ? t('route.pickOrigin') : t('route.pickDestination')}" aria-label="${w === 'origin' ? t('route.pickOrigin') : t('route.pickDestination')}">${PIN_SVG}</button>
         </div>
         <datalist id="${w}-list"></datalist>
       </label>`,
       )
       .join('')}
-    <fieldset class="segmented" aria-label="Travel mode">
+    <fieldset class="segmented" aria-label="${t('route.modeAria')}">
       ${(['walking', 'cycling', 'ebike'] as const)
         .map(
           (m, i) => `<label><input type="radio" name="mode" value="${m}" ${i === 0 ? 'checked' : ''} /><span>${MODE_LABEL[m]}</span></label>`,
@@ -41,15 +42,15 @@ export const routeFormHtml = `
         .join('')}
     </fieldset>
     <label class="field">
-      <span>Priority</span>
+      <span>${t('route.priority')}</span>
       <select id="priority">
-        <option value="balanced">Balanced</option>
-        <option value="cleanest">Cleanest air</option>
-        <option value="fastest">Fastest</option>
+        <option value="balanced">${t('prio.balanced')}</option>
+        <option value="cleanest">${t('prio.cleanest')}</option>
+        <option value="fastest">${t('prio.fastest')}</option>
       </select>
     </label>
-    <button class="btn primary" type="submit" id="plan-btn">Plan route</button>
-    <p class="hint">Tip: click the map to set the origin, then the destination.</p>
+    <button class="btn primary" type="submit" id="plan-btn">${t('route.plan')}</button>
+    <p class="hint">${t('route.tip')}</p>
   </form>
   <div id="route-results" aria-live="polite"></div>`;
 
@@ -119,7 +120,7 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
     btn.addEventListener('click', () => {
       picking = btn.dataset.pick as Which;
       map.getContainer().classList.add('picking');
-      toast(`Click on the map to set the ${picking}`);
+      toast(picking === 'origin' ? t('route.clickOrigin') : t('route.clickDestination'));
     }),
   );
 
@@ -145,21 +146,21 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     planBtn.disabled = true;
-    planBtn.textContent = 'Planning…';
+    planBtn.textContent = t('route.planning');
     try {
       const [origin, destination] = await Promise.all([resolve('origin'), resolve('destination')]);
       if (!origin || !destination) {
-        toast('Choose an origin and a destination (type a place or click the map)', 'error');
+        toast(t('route.needPoints'), 'error');
         return;
       }
       const mode = (new FormData(form).get('mode') as TravelMode) ?? 'walking';
       const priority = qs<HTMLSelectElement>(root, '#priority').value as Priority;
       showPlan(await api.planRoute(origin, destination, mode, priority));
     } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Could not plan the route', 'error');
+      toast(err instanceof ApiError ? err.message : t('route.planFailed'), 'error');
     } finally {
       planBtn.disabled = false;
-      planBtn.textContent = 'Plan route';
+      planBtn.textContent = t('route.plan');
     }
   });
 
@@ -179,7 +180,7 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
     const key = `${planId}:${index}`;
     let list = poiCache.get(key);
     if (!list) {
-      box.innerHTML = '<p class="hint">Looking for points of interest along the route…</p>';
+      box.innerHTML = `<p class="hint">${t('route.lookingPois')}</p>`;
       try {
         list = await api.routePois(planId, index);
         poiCache.set(key, list);
@@ -198,11 +199,11 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
         .addTo(routePoiLayer),
     );
     box.innerHTML = list.length
-      ? `<h4>Along this route <small>· Wikidata</small></h4>
+      ? `<h4>${t('route.along')} <small>· Wikidata</small></h4>
          <ol class="route-pois">${list
            .map((p, n) => `<li><button type="button" class="poi-chip" data-poi="${n}"><b>${n + 1}</b> ${esc(p.name)} <small>${POI_LABEL[p.category]} · ${p.distanceM} m</small></button></li>`)
            .join('')}</ol>`
-      : '<p class="hint">No points of interest within 150 m of this route.</p>';
+      : `<p class="hint">${t('route.noPois')}</p>`;
     box.querySelectorAll<HTMLButtonElement>('.poi-chip').forEach((b) =>
       b.addEventListener('click', () => {
         const p = list![Number(b.dataset.poi)];
@@ -231,13 +232,13 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
 
     const note =
       plan.routingSource === 'fallback'
-        ? `<p class="notice">Approximate routes: the routing services are unreachable, so paths do not follow streets and elevation is unknown.</p>`
+        ? `<p class="notice">${t('route.fallbackNote')}</p>`
         : plan.routingSource === 'osrm'
-          ? `<p class="hint">Street routes by OSRM (OpenStreetMap). Climb is not available: add an OpenRouteService key to include elevation.</p>`
+          ? `<p class="hint">${t('route.osrmNote')}</p>`
           : '';
     results.innerHTML = `
       <div class="card">
-        <h3>${plan.alternatives.length} option${plan.alternatives.length > 1 ? 's' : ''} · ${MODE_LABEL[plan.mode]}</h3>
+        <h3>${plan.alternatives.length > 1 ? t('route.optionsN', { n: plan.alternatives.length, mode: MODE_LABEL[plan.mode] }) : t('route.options1', { mode: MODE_LABEL[plan.mode] })}</h3>
         ${note}
         ${plan.alternatives
           .map((a, i) => {
@@ -246,24 +247,24 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
           <article class="route-card" data-alt="${i}" tabindex="0">
             <header>
               <span class="swatch" style="background:${ROUTE_COLORS[i % ROUTE_COLORS.length]}"></span>
-              <strong>Option ${i + 1}</strong>
-              ${a.recommended ? '<span class="badge rec">Recommended</span>' : ''}
+              <strong>${t('route.option', { n: i + 1 })}</strong>
+              ${a.recommended ? `<span class="badge rec">${t('route.recommended')}</span>` : ''}
             </header>
             <dl class="metrics">
-              <div><dt>Time</dt><dd>${minutes(a.durationS)}</dd></div>
-              <div><dt>Distance</dt><dd>${km(a.distanceM)}</dd></div>
-              <div><dt>Climb</dt><dd>${a.ascentM} m</dd></div>
-              <div><dt>Exposure</dt><dd><span class="exp exp-${ex}" title="1.0 = WHO 2021 24-h guideline">${a.exposure.index ?? 'n/a'}</span></dd></div>
-              <div><dt>CO₂ saved</dt><dd>${grams(a.co2SavedG)}</dd></div>
+              <div><dt>${t('m.time')}</dt><dd>${minutes(a.durationS)}</dd></div>
+              <div><dt>${t('m.distance')}</dt><dd>${km(a.distanceM)}</dd></div>
+              <div><dt>${t('m.climb')}</dt><dd>${a.ascentM} m</dd></div>
+              <div><dt>${t('m.exposure')}</dt><dd><span class="exp exp-${ex}" title="${t('exp.title')}">${a.exposure.index ?? t('common.na')}</span></dd></div>
+              <div><dt>${t('m.co2')}</dt><dd>${grams(a.co2SavedG)}</dd></div>
             </dl>
             <div class="actions">
-              <button type="button" class="btn small" data-action="save" data-alt="${i}">Save</button>
-              <button type="button" class="btn small ghost" data-action="trip" data-alt="${i}">I did this trip</button>
+              <button type="button" class="btn small" data-action="save" data-alt="${i}">${t('route.save')}</button>
+              <button type="button" class="btn small ghost" data-action="trip" data-alt="${i}">${t('route.didTrip')}</button>
             </div>
           </article>`;
           })
           .join('')}
-        <p class="hint">Exposure: mean NO₂/PM10 along the route relative to WHO 2021 guidelines (1.0 = at the guideline).</p>
+        <p class="hint">${t('route.exposureHint')}</p>
         <div id="route-pois"></div>
       </div>`;
     const rec = plan.alternatives.findIndex((a) => a.recommended);
@@ -279,7 +280,7 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
     const btn = target.closest<HTMLButtonElement>('button[data-action]');
     if (!btn) return;
     if (!store.isLoggedIn) {
-      toast('Log in to save routes and log trips', 'error');
+      toast(t('route.loginToSave'), 'error');
       location.hash = '#/login';
       return;
     }
@@ -287,27 +288,27 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
     try {
       if (action === 'save' && currentPlan) {
         const idx = Number(btn.dataset.alt);
-        const o = currentPlan.origin.label ?? 'Origin';
-        const d = currentPlan.destination.label ?? 'Destination';
+        const o = currentPlan.origin.label ?? t('route.origin');
+        const d = currentPlan.destination.label ?? t('route.destination');
         const actions = btn.parentElement as HTMLElement;
         actions.innerHTML = `
           <form class="inline-save" data-alt="${idx}">
-            <input name="name" maxlength="100" required value="${esc(`${o.split(',')[0]} → ${d.split(',')[0]}`)}" aria-label="Route name" />
-            <button class="btn small" type="submit">Save</button>
+            <input name="name" maxlength="100" required value="${esc(`${o.split(',')[0]} → ${d.split(',')[0]}`)}" aria-label="${t('route.name')}" />
+            <button class="btn small" type="submit">${t('route.save')}</button>
           </form>`;
         qs<HTMLInputElement>(actions, 'input').select();
       } else if (action === 'trip' && currentPlan) {
         btn.disabled = true;
         const trip = await api.logTripFromPlan(currentPlan.planId, Number(btn.dataset.alt));
-        toast(`Trip logged · ${grams(trip.co2SavedG)} CO₂ saved`, 'success');
+        toast(t('route.tripLogged', { g: grams(trip.co2SavedG) }), 'success');
       } else if (action === 'trip-saved' && btn.dataset.route) {
         btn.disabled = true;
         const trip = await api.logTripFromSaved(btn.dataset.route);
-        toast(`Trip logged · ${grams(trip.co2SavedG)} CO₂ saved`, 'success');
+        toast(t('route.tripLogged', { g: grams(trip.co2SavedG) }), 'success');
       }
     } catch (err) {
       btn.disabled = false;
-      toast(err instanceof ApiError ? err.message : 'Action failed', 'error');
+      toast(err instanceof ApiError ? err.message : t('common.actionFailed'), 'error');
     }
   });
 
@@ -319,10 +320,10 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
     if (!name) return;
     try {
       const saved = await api.saveRoute(currentPlan.planId, Number(f.dataset.alt), name);
-      f.outerHTML = `<span class="saved-ok">Saved as “${esc(saved.name)}”</span>`;
-      toast('Route saved to your profile', 'success');
+      f.outerHTML = `<span class="saved-ok">${t('route.savedAs', { name: esc(saved.name) })}</span>`;
+      toast(t('route.savedToast'), 'success');
     } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Could not save the route', 'error');
+      toast(err instanceof ApiError ? err.message : t('route.saveFailed'), 'error');
     }
   });
 
@@ -342,21 +343,21 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
     }
     results.innerHTML = `
       <div class="card">
-        <h3>Saved route</h3>
+        <h3>${t('route.savedTitle')}</h3>
         <article class="route-card selected">
           <header><span class="swatch" style="background:${ROUTE_COLORS[0]}"></span><strong>${esc(r.name)}</strong></header>
           <dl class="metrics">
-            <div><dt>Time</dt><dd>${minutes(r.durationS)}</dd></div>
-            <div><dt>Distance</dt><dd>${km(r.distanceM)}</dd></div>
-            <div><dt>Mode</dt><dd>${MODE_LABEL[r.mode]}</dd></div>
-            <div><dt>Exposure</dt><dd><span class="exp exp-${exposureClass(r.exposureIndex)}">${r.exposureIndex ?? 'n/a'}</span></dd></div>
-            <div><dt>CO₂ saved</dt><dd>${grams(r.co2SavedG)}</dd></div>
+            <div><dt>${t('m.time')}</dt><dd>${minutes(r.durationS)}</dd></div>
+            <div><dt>${t('m.distance')}</dt><dd>${km(r.distanceM)}</dd></div>
+            <div><dt>${t('m.mode')}</dt><dd>${MODE_LABEL[r.mode]}</dd></div>
+            <div><dt>${t('m.exposure')}</dt><dd><span class="exp exp-${exposureClass(r.exposureIndex)}">${r.exposureIndex ?? t('common.na')}</span></dd></div>
+            <div><dt>${t('m.co2')}</dt><dd>${grams(r.co2SavedG)}</dd></div>
           </dl>
           <div class="actions">
-            <button type="button" class="btn small" data-action="trip-saved" data-route="${esc(r.id)}">I did this trip</button>
+            <button type="button" class="btn small" data-action="trip-saved" data-route="${esc(r.id)}">${t('route.didTrip')}</button>
           </div>
         </article>
-        <p class="hint">Exposure was computed with the air quality at the time the route was planned.</p>
+        <p class="hint">${t('route.savedHint')}</p>
       </div>`;
   }
 

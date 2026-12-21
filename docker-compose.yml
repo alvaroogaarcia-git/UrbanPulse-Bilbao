@@ -50,6 +50,11 @@ services:
       WIKIDATA_ENABLED: ${WIKIDATA_ENABLED:-true}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      # Linked Data IRIs are minted under this public address (/api/mobility/ld/…)
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5173}
+      SEMANTIC_ENABLED: ${SEMANTIC_ENABLED:-true}
+      # POST /api/mobility/events/demo-spike simulates a pollution episode (development only)
+      DEMO_TOOLS_ENABLED: ${DEMO_TOOLS_ENABLED:-true}
     depends_on:
       db:
         condition: service_healthy

@@ -16,7 +16,7 @@ automatically (first time ≈ 3–5 min; a 4-core machine is faster). When it fi
 - **8080 — API Gateway + Swagger** → add `/api/docs` to the URL
 
 Restart at any time with `bash scripts/start.sh` (add `--logs` to follow logs).
-Guided end-to-end test of the whole API (21 steps, 31 checks): `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
+Guided end-to-end test of the whole API (26 steps, 37 checks): `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
 Optional: put `ORS_API_KEY` (real street routing) and `OPENAI_API_KEY` (assistant) in `.env`,
 then run `docker compose up -d` again.
 
@@ -131,6 +131,20 @@ Routing chain: **OpenRouteService** (with `ORS_API_KEY`: streets + elevation) �
   IDW on 400 m cells from stations with data ≤ 3 h old; cells > 3 km from any station are omitted.
 - New tables are added at start-up with `CREATE TABLE IF NOT EXISTS` (`app/schema.py`), so an
   existing database does not need to be reset.
+
+## Linked Data, real time, semantic search, GraphQL, PWA, languages
+
+| Feature | Where | Try it |
+|---|---|---|
+| **Linked Data** — stations, hourly SOSA observations and POIs as RDF (schema.org, GeoSPARQL, SOSA, Dublin Core, VoID), POIs `owl:sameAs` Wikidata; dereferenceable IRIs, content negotiation (JSON-LD default, Turtle with `Accept: text/turtle` or `?format=ttl`) | `services/mobility-service/app/linkeddata.py`, `routers/linked_data.py` | `/api/mobility/ld/dataset?format=ttl` · "Linked Data: Turtle · JSON-LD" in every map popup |
+| **Real-time pollution alerts** — Server-Sent Events stream pushed after every AQ ingestion; the browser asks which saved routes are affected (IDW exposure ≥ WHO guideline or a "poor" station ≤ 500 m) and shows/notifies | `app/alerts.py`, `routers/events.py`, `web/src/components/livePanel.ts` | "Pollution alerts" card → *Simulate an episode (demo)* (`DEMO_TOOLS_ENABLED`, off in production) |
+| **Semantic POI search** — local multilingual embeddings (fastembed, paraphrase-multilingual-MiniLM-L12-v2, baked into the image), vectors in `poi.embedding real[]`, cosine similarity in SQL; text fallback | `app/semantic.py`, `GET /api/mobility/pois/search` | "Find places": *algo tranquilo con arte cerca de la ría* |
+| **GraphQL** — read-only API (Strawberry) over stations, measurements, POIs and semantic search; GraphiQL explorer | `app/graphql_api.py`; gateway `/api/graphql` | `/api/graphql` in the browser |
+| **PWA** — installable (manifest, icons), offline app shell, last API responses and map tiles (service worker); personal data cleared on logout | `web/public/sw.js`, `manifest.webmanifest`, `web/src/pwa.ts` | Chrome → *Install app*; DevTools → Network → Offline |
+| **Spanish / Basque / English** — UI dictionary, language selector, POI names and descriptions from Wikidata labels in each language (`?lang=es\|eu\|en`) | `web/src/i18n.ts`; Wikidata SPARQL per-language labels | selector in the top bar |
+
+New POI columns (`names`, `descriptions`, `wikipedia_urls`, `embedding`…) are added at start-up
+(`app/schema.py`); no database reset is needed.
 
 ## Social sign-in: Google, GitHub, Claude (user-service)
 

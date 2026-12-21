@@ -1,11 +1,20 @@
 import './styles.css';
 import { qs, toast } from './format';
+import { LANGS, lang, setLang, t, translateDocument, type Lang } from './i18n';
+import { setupPwa } from './pwa';
 import { completeOAuthReturn } from './oauthReturn';
 import { startRouter } from './router';
 import { store } from './state/store';
 import { createLoginView } from './views/loginView';
 import { createMapView } from './views/mapView';
 import { createProfileView } from './views/profileView';
+
+translateDocument();
+setupPwa();
+
+const langSelect = qs<HTMLSelectElement>(document, '#lang-select');
+langSelect.innerHTML = LANGS.map((l) => `<option value="${l.id}" ${l.id === lang ? 'selected' : ''}>${l.label}</option>`).join('');
+langSelect.addEventListener('change', () => setLang(langSelect.value as Lang));
 
 const mapEl = qs(document, '#view-map');
 const loginEl = qs(document, '#view-login');
@@ -23,7 +32,7 @@ syncNav();
 
 navLogout.addEventListener('click', () => {
   store.logout();
-  toast('Logged out');
+  toast(t('app.loggedOut'));
   location.hash = '#/map';
 });
 

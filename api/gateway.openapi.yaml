@@ -257,6 +257,52 @@ paths:
       security: []
       responses:
         '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/pois/search:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Semantic search of points of interest — see mobility-service `GET /pois/search`
+      security: []
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: lang, in: query, schema: { type: string, enum: [es, eu, en] } }
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/air-quality/route-alerts:
+    post:
+      tags: [Mobility (→ mobility-service)]
+      summary: Pollution alerts for routes — see mobility-service `POST /air-quality/route-alerts`
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/events/air-quality:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Live air-quality updates (Server-Sent Events, streamed through nginx and the gateway)
+      security: []
+      responses:
+        '200': { description: text/event-stream }
+  /api/mobility/ld/dataset:
+    get:
+      tags: [Linked Data (→ mobility-service)]
+      summary: Whole dataset as JSON-LD or Turtle (also /ld/vocab, /ld/bike-stations/{id}, /ld/air-quality-stations/{id}, /ld/pois/{id})
+      security: []
+      parameters:
+        - { name: format, in: query, schema: { type: string, enum: [ttl, jsonld] } }
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/graphql:
+    get:
+      tags: [GraphQL (→ mobility-service)]
+      summary: GraphiQL explorer
+      security: []
+      responses:
+        '200': { description: HTML }
+    post:
+      tags: [GraphQL (→ mobility-service)]
+      summary: Read-only GraphQL API — rewritten to mobility-service `/graphql`
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
   /api/mobility/routes/plans/{planId}/alternatives/{altIndex}/pois:
     get:
       tags: [Mobility (→ mobility-service)]

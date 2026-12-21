@@ -24,7 +24,7 @@ docker compose ps                # db, mobility-service, user-service, gateway, 
 bash scripts/demo.sh
 ```
 
-Ejecuta 21 pasos (31 comprobaciones) contra el Gateway e imprime para cada uno la
+Ejecuta 26 pasos (37 comprobaciones) contra el Gateway e imprime para cada uno la
 explicación y el punto del enunciado. Debe terminar con `28 correctos · 0 fallidos`.
 
 | Paso | Qué demuestra | Enunciado |
@@ -90,6 +90,23 @@ Abre el puerto **5173** (Codespaces: pestaña *Ports*).
    En *Your data* se ve **Sign-in methods** (p. ej. "Google" o "email + password, Claude").
    Si ya tenías cuenta con el mismo email verificado, se vincula a esa cuenta en vez de crear
    otra. → §4 Autenticación (OAuth 2.0 + OpenID Connect, PKCE) · §7 RGPD (solo nombre y email).
+10. **Linked Data** — abre cualquier estación o POI del mapa: abajo aparece *Linked Data: Turtle ·
+    JSON-LD*. Es la descripción RDF de ese recurso con una IRI propia; los POIs llevan `owl:sameAs`
+    a Wikidata. En la tarjeta *Datos abiertos y APIs* está el dataset entero (VoID).
+    → §4-5 Web de Datos: publicamos, no solo consumimos.
+11. **Alertas en tiempo real** — guarda una ruta (p. ej. Moyúa → San Mamés). En *Alertas de
+    contaminación* el indicador pone *En directo*. Pulsa *Simular un episodio (demo)*: la estación
+    se pone roja en el mapa sin recargar y aparece la alerta de tu ruta (y una notificación si las
+    activaste). → Server-Sent Events + servicio que reacciona a datos nuevos.
+12. **Búsqueda semántica** — en *Buscar lugares* escribe "algo tranquilo con arte cerca de la ría":
+    salen museos y parques junto a la ría aunque no contengan esas palabras. La primera vez puede
+    decir "coincidencia de texto" mientras el modelo se carga. → embeddings + similitud coseno.
+13. **GraphQL** — *Datos abiertos y APIs → Explorador GraphQL* y pega
+    `{ airQualityStations { name level measurements(hours: 6) { measuredAt value } } }`.
+14. **PWA** — en Chrome, botón *Instalar app* arriba (o el icono de la barra de direcciones). En
+    DevTools → Network marca *Offline* y recarga: la app sigue abriéndose con los últimos datos.
+15. **Idiomas** — selector arriba a la derecha: Español / Euskara / English. Los nombres de los POIs
+    también cambian (etiquetas de Wikidata en cada idioma).
 
 ## 3. Swagger / OpenAPI
 
@@ -140,6 +157,11 @@ for i in $(seq 1 21); do curl -s -o /dev/null -w "%{http_code} " -X POST localho
 | Datos externos (open data) | `app/ingestion/gbfs.py`, `euskadi_aq.py` | demo pasos 3–4 · prueba 4b |
 | API REST externa | `app/routing/ors_client.py` | demo pasos 5–6 |
 | Web de Datos (Wikidata, SPARQL) | `app/ingestion/wikidata.py`, `app/routers/pois.py` | demo 18–19 · apartado 2.7 |
+| Linked Data (publicación RDF, owl:sameAs Wikidata) | `app/linkeddata.py`, `routers/linked_data.py` | demo 22 · apartado 2.10 |
+| Tiempo real (SSE) y alertas | `app/alerts.py`, `routers/events.py`, `components/livePanel.ts` | demo 23–24 · apartado 2.11 |
+| Búsqueda semántica (embeddings) | `app/semantic.py` | demo 25 · apartado 2.12 |
+| GraphQL | `app/graphql_api.py`, gateway `/api/graphql` | demo 26 · apartado 2.13 |
+| PWA e idiomas | `web/public/sw.js`, `web/src/pwa.ts`, `web/src/i18n.ts` | apartados 2.14–2.15 |
 | LLM de terceros (opcional) | `app/routers/assistant.py` (function calling) | apartado 2.8 |
 | Autenticación JWT / endpoints protegidos | `gateway/src/middleware/core.ts`, `authService.ts` | demo pasos 8–10 |
 | Inicio de sesión con Google / GitHub / Claude (OAuth 2.0 + OIDC) | `user-service/src/oauth/`, `web/src/oauthReturn.ts` | demo paso 21 · README «Social sign-in» |

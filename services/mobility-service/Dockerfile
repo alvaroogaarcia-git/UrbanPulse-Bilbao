@@ -13,6 +13,14 @@ COPY tests ./tests
 COPY pytest.ini .
 
 RUN useradd --create-home --uid 10001 appuser
+
+# Semantic search: bake the multilingual embedding model (~220 MB) into the image so the
+# service works offline. If the download fails the build goes on and search falls back to text.
+ENV SEMANTIC_CACHE_DIR=/opt/models
+RUN mkdir -p /opt/models && \
+    (python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', cache_dir='/opt/models')" \
+     || echo "WARNING: embedding model not downloaded; semantic search will use text matching") && \
+    chown -R appuser /opt/models
 USER appuser
 
 EXPOSE 8000

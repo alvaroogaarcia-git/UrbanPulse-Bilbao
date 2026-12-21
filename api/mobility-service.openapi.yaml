@@ -25,6 +25,12 @@ tags:
   - name: Geocoding
   - name: Points of interest
     description: Web of Data — Wikidata via SPARQL
+  - name: Linked Data
+    description: Our data as RDF (JSON-LD / Turtle) with dereferenceable IRIs, linked to Wikidata
+  - name: Real-time alerts
+    description: Server-Sent Events stream of air-quality updates and pollution alerts for routes
+  - name: GraphQL
+    description: Read-only GraphQL API (Strawberry); GraphiQL explorer on GET /graphql
   - name: Internal
   - name: Assistant
     description: Optional (LLM function calling)
@@ -155,12 +161,171 @@ paths:
         - name: category
           in: query
           schema: { $ref: '#/components/schemas/PoiCategory' }
+        - $ref: '#/components/parameters/Lang'
       responses:
         '200':
           description: GeoJSON FeatureCollection of points of interest
           content:
             application/geo+json:
               schema: { $ref: '#/components/schemas/PoiCollection' }
+
+  /pois/search:
+    get:
+      tags: [Points of interest]
+      summary: Semantic search of points of interest (multilingual embeddings)
+      description: |
+        Ranks POIs by meaning rather than keywords. Each POI's names, descriptions and
+        category (es/eu/en) are embedded with a local multilingual sentence-transformer
+        (paraphrase-multilingual-MiniLM-L12-v2, ONNX via fastembed); vectors are stored
+        L2-normalised in `poi.embedding real[]` and ranked by cosine similarity in SQL.
+        `mode: text` = fallback text match while the model is unavailable.
+      operationId: searchPois
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 200, example: 'algo tranquilo con arte cerca de la ría' }
+        - $ref: '#/components/parameters/Lang'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 30, default: 8 }
+      responses:
+        '200':
+          description: Ranked results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PoiSearchResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /air-quality/route-alerts:
+    post:
+      tags: [Air quality, Real-time alerts]
+      summary: Which of these routes are affected by the current pollution?
+      description: |
+        A route raises an alert when the IDW-estimated exposure along it reaches the WHO
+        guideline (index ≥ 1.0 → warning, ≥ 1.5 → danger) or a station with a European AQ
+        level of "poor" or worse is within 500 m (very poor → danger).
+      operationId: checkRouteAlerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteAlertRequest' }
+      responses:
+        '200':
+          description: Only the affected routes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RouteAlert' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /events/air-quality:
+    get:
+      tags: [Real-time alerts]
+      summary: Live air-quality updates (Server-Sent Events)
+      description: |
+        `text/event-stream`. Sends an `aq-update` event (data = AqSnapshot JSON) on connection and
+        every time new hourly data is ingested; a comment line every 10 s keeps proxies open.
+      operationId: airQualityEvents
+      responses:
+        '200':
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string, example: "event: aq-update\ndata: {\"referenceHour\": \"…\", \"stations\": […]}\n\n" }
+
+  /events/demo-spike:
+    post:
+      tags: [Real-time alerts]
+      summary: (Development only) push a simulated pollution episode to every open browser
+      description: Not stored. Disabled unless DEMO_TOOLS_ENABLED=true (off in production).
+      operationId: demoSpike
+      parameters:
+        - name: stationId
+          in: query
+          schema: { type: string }
+        - name: no2
+          in: query
+          schema: { type: number, minimum: 0, maximum: 1000, default: 260 }
+      responses:
+        '202': { description: Published to the open streams }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /ld/dataset:
+    get:
+      tags: [Linked Data]
+      summary: Whole dataset as RDF (VoID description + every station, observation and POI)
+      operationId: ldDataset
+      parameters: [{ $ref: '#/components/parameters/RdfFormat' }]
+      responses:
+        '200': { $ref: '#/components/responses/Rdf' }
+  /ld/vocab:
+    get:
+      tags: [Linked Data]
+      summary: UrbanPulse vocabulary (own classes and properties, related to schema.org / SOSA)
+      operationId: ldVocab
+      parameters: [{ $ref: '#/components/parameters/RdfFormat' }]
+      responses:
+        '200': { $ref: '#/components/responses/Rdf' }
+  /ld/bike-stations/{stationId}:
+    get:
+      tags: [Linked Data]
+      summary: A Bilbaobizi station (schema:Place + GeoSPARQL)
+      operationId: ldBikeStation
+      parameters:
+        - { name: stationId, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/RdfFormat'
+      responses:
+        '200': { $ref: '#/components/responses/Rdf' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /ld/air-quality-stations/{stationId}:
+    get:
+      tags: [Linked Data]
+      summary: An air-quality station and its latest SOSA observations
+      operationId: ldAqStation
+      parameters:
+        - { name: stationId, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/RdfFormat'
+      responses:
+        '200': { $ref: '#/components/responses/Rdf' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /ld/pois/{poiId}:
+    get:
+      tags: [Linked Data]
+      summary: A point of interest, owl:sameAs its Wikidata entity, names in es/eu/en
+      operationId: ldPoi
+      parameters:
+        - { name: poiId, in: path, required: true, schema: { type: string, example: Q1395925 } }
+        - $ref: '#/components/parameters/RdfFormat'
+      responses:
+        '200': { $ref: '#/components/responses/Rdf' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /graphql:
+    get:
+      tags: [GraphQL]
+      summary: GraphiQL explorer (HTML) or a GraphQL query in ?query=
+      operationId: graphqlGet
+      responses:
+        '200': { description: GraphiQL page or GraphQL result }
+    post:
+      tags: [GraphQL]
+      summary: GraphQL endpoint (bikeStations, nearestBikeStations, airQualityStations{measurements}, pointsOfInterest, searchPointsOfInterest)
+      operationId: graphqlPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string, example: '{ airQualityStations { name level no2 measurements(hours: 6) { measuredAt value } } }' }
+                variables: { type: object }
+      responses:
+        '200': { description: 'GraphQL response: { data, errors? }' }
 
   /routes/plans/{planId}/alternatives/{altIndex}/pois:
     get:
@@ -180,6 +345,7 @@ paths:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
+        - $ref: '#/components/parameters/Lang'
       responses:
         '200':
           description: POIs near the route, ordered from start to end
@@ -343,6 +509,16 @@ components:
       in: query
       description: minLon,minLat,maxLon,maxLat (WGS84)
       schema: { type: string, example: '-2.98,43.24,-2.90,43.28' }
+    Lang:
+      name: lang
+      in: query
+      description: Language of names and descriptions (falls back to es → eu → en)
+      schema: { type: string, enum: [es, eu, en], default: es }
+    RdfFormat:
+      name: format
+      in: query
+      description: Overrides the Accept header (text/turtle or application/ld+json; default JSON-LD)
+      schema: { type: string, enum: [ttl, turtle, jsonld, json-ld, json] }
     PlanId:
       name: planId
       in: path
@@ -356,6 +532,13 @@ components:
       schema: { type: string, format: uuid }
 
   responses:
+    Rdf:
+      description: RDF document (schema.org, GeoSPARQL, SOSA, Dublin Core, VoID, owl:sameAs → Wikidata)
+      content:
+        application/ld+json:
+          schema: { type: object, description: 'JSON-LD with @context and @graph' }
+        text/turtle:
+          schema: { type: string }
     BadRequest:
       description: Invalid parameters
       content:
@@ -699,3 +882,68 @@ components:
         wikidataLastSuccess: { type: string, format: date-time, nullable: true }
         routing: { type: string, enum: [ors, osrm, fallback] }
         assistantEnabled: { type: boolean }
+        semanticSearch: { type: string, enum: [ready, loading, text-only, disabled], nullable: true }
+        liveListeners: { type: integer, nullable: true, description: Open Server-Sent Events connections }
+    PoiSearchHit:
+      allOf:
+        - $ref: '#/components/schemas/PoiProperties'
+        - type: object
+          required: [lat, lon]
+          properties:
+            lat: { type: number }
+            lon: { type: number }
+            score: { type: number, nullable: true, description: Cosine similarity 0..1 (semantic mode) }
+    PoiSearchResult:
+      type: object
+      required: [query, mode, results]
+      properties:
+        query: { type: string }
+        mode: { type: string, enum: [semantic, text] }
+        model: { type: string, nullable: true }
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/PoiSearchHit' }
+    RouteAlertRequest:
+      type: object
+      required: [routes]
+      properties:
+        routes:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [id, coordinates]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              coordinates:
+                type: array
+                minItems: 2
+                maxItems: 5000
+                items: { type: array, items: { type: number }, minItems: 2 }
+        stations:
+          type: array
+          nullable: true
+          description: Values to evaluate (e.g. from the last aq-update); omitted → latest stored
+          items:
+            type: object
+            required: [stationId, lon, lat]
+            properties:
+              stationId: { type: string }
+              name: { type: string }
+              lon: { type: number }
+              lat: { type: number }
+              no2: { type: number, nullable: true }
+              pm10: { type: number, nullable: true }
+    RouteAlert:
+      type: object
+      required: [routeId, name, severity, reasons, stations]
+      properties:
+        routeId: { type: string }
+        name: { type: string }
+        severity: { type: string, enum: [warning, danger] }
+        exposureIndex: { type: number, nullable: true }
+        reasons:
+          type: array
+          items: { type: string, enum: [exposure_above_who, station_poor_nearby] }
+        stations: { type: array, items: { type: string } }

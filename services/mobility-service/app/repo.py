@@ -268,6 +268,7 @@ def get_alternative(conn: Connection, plan_id: UUID, alt_index: int) -> dict | N
 
 # -------------------------------------------------------- points of interest
 _POI_COLS = """p.poi_id, p.name, p.description, p.category, p.image_url, p.wikipedia_url, p.source,
+               p.names, p.descriptions, p.wikipedia_urls,
                ST_X(p.geom) AS lon, ST_Y(p.geom) AS lat"""
 
 
@@ -279,6 +280,11 @@ def pois(conn: Connection, bbox=None, category: str | None = None) -> list[dict]
         ORDER BY p.name
     """
     return [dict(r._mapping) for r in conn.execute(text(sql), {"cat": category, **params})]
+
+
+def poi(conn: Connection, poi_id: str) -> dict | None:
+    row = conn.execute(text(f"SELECT {_POI_COLS} FROM poi p WHERE p.poi_id = :id"), {"id": poi_id}).first()
+    return dict(row._mapping) if row else None
 
 
 def pois_along_route(conn: Connection, plan_id: UUID, alt_index: int, radius_m: float, limit: int) -> list[dict] | None:

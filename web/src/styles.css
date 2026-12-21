@@ -217,3 +217,32 @@ input:focus, select:focus, button:focus-visible, .route-card:focus-visible { out
 .divider { display: flex; align-items: center; gap: 0.6rem; color: var(--muted); font-size: 0.8rem; }
 .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 .muted { color: var(--muted); font-size: 0.85rem; }
+
+/* ---------- language, install, offline ---------- */
+.lang-select { width: auto; padding: 0.3rem 0.4rem; font-size: 0.85rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.offline-banner { background: #fff7ed; color: var(--warn); border-bottom: 1px solid #fed7aa; padding: 0.45rem 1rem; font-size: 0.85rem; text-align: center; }
+
+/* ---------- live alerts ---------- */
+.alerts h2 { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.live-dot { font-size: 0.75rem; font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 0.35rem; }
+.live-dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+.live-dot[data-state='live'] { color: #15803d; }
+.live-dot[data-state='live']::before { background: #22c55e; box-shadow: 0 0 0 3px rgb(34 197 94 / 25%); animation: pulse 2s infinite; }
+.live-dot[data-state='paused'] { color: var(--warn); }
+.live-dot[data-state='paused']::before { background: #f59e0b; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgb(34 197 94 / 0%); } }
+@media (prefers-reduced-motion: reduce) { .live-dot::before { animation: none !important; } }
+.alert-list { list-style: none; margin: 0.4rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.alert-list li { font-size: 0.85rem; }
+.alert { border-radius: 8px; padding: 0.45rem 0.6rem; display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; align-items: center; }
+.alert small { flex-basis: 100%; color: var(--ink); }
+.alert-warning { background: #fffbeb; border: 1px solid #fde68a; }
+.alert-danger { background: #fef2f2; border: 1px solid #fecaca; }
+.alert-danger .badge { background: var(--danger); color: #fff; }
+.alert-ok { color: var(--muted); }
+
+/* ---------- search & open data ---------- */
+.search .input-row input { flex: 1; }
+.ld-links { display: block; margin-top: 0.2rem; }
+.ld-links a, .api-links a { color: var(--brand); }
+.api-links ul { margin: 0.3rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; display: grid; gap: 0.2rem; }

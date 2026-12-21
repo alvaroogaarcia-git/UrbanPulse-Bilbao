@@ -199,3 +199,43 @@ export interface AqGrid {
   method: string;
   cells: { lat: number; lon: number; value: number; level: AqLevel }[];
 }
+
+// ---------------------------------------------------------------- semantic search
+export interface PoiSearchHit extends Poi {
+  lat: number;
+  lon: number;
+  score: number | null;
+}
+export interface PoiSearchResult {
+  query: string;
+  mode: 'semantic' | 'text';
+  model: string | null;
+  results: PoiSearchHit[];
+}
+
+// ---------------------------------------------------------------- real-time alerts (SSE)
+export interface LiveStation {
+  stationId: string;
+  name: string;
+  lon: number;
+  lat: number;
+  no2: number | null;
+  pm10: number | null;
+  level: AqLevel;
+  measuredAt: string | null;
+  source: string;
+}
+export interface AqSnapshot {
+  referenceHour: string | null;
+  sentAt: string;
+  demo: boolean;
+  stations: LiveStation[];
+}
+export interface RouteAlert {
+  routeId: string;
+  name: string;
+  severity: 'warning' | 'danger';
+  exposureIndex: number | null;
+  reasons: ('exposure_above_who' | 'station_poor_nearby')[];
+  stations: string[];
+}

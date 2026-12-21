@@ -3,16 +3,17 @@ import { ApiError, api } from '../api/client';
 import type { ChatMessage, RoutePlan, TravelMode } from '../api/types';
 import { store } from '../state/store';
 import { esc, qs } from '../format';
+import { t } from '../i18n';
 
 export const chatHtml = `
   <details class="card chat" id="chat">
-    <summary>Assistant <span class="badge">beta</span></summary>
+    <summary>${t('chat.title')} <span class="badge">beta</span></summary>
     <ol class="chat-log" id="chat-log" aria-live="polite">
-      <li class="msg assistant">Hi! Ask me for a clean route, today's air quality or the nearest Bilbaobizi station.</li>
+      <li class="msg assistant">${esc(t('chat.hello'))}</li>
     </ol>
     <form id="chat-form" class="chat-form">
-      <input id="chat-input" maxlength="500" autocomplete="off" placeholder="e.g. Clean bike route from Moyúa to San Mamés" aria-label="Message" />
-      <button class="btn small" type="submit">Send</button>
+      <input id="chat-input" maxlength="500" autocomplete="off" placeholder="${esc(t('chat.placeholder'))}" aria-label="${t('chat.aria')}" />
+      <button class="btn small" type="submit">${t('chat.send')}</button>
     </form>
   </details>`;
 
@@ -32,7 +33,7 @@ export function createChatPanel(root: HTMLElement, opts: { onPlan(plan: RoutePla
     const text = input.value.trim();
     if (!text) return;
     if (!store.isLoggedIn) {
-      append('error', 'Please log in to use the assistant.');
+      append('error', t('chat.login'));
       return;
     }
     input.value = '';
@@ -49,10 +50,10 @@ export function createChatPanel(root: HTMLElement, opts: { onPlan(plan: RoutePla
       history.pop();
       const msg =
         err instanceof ApiError && err.code === 'ASSISTANT_DISABLED'
-          ? 'The assistant is not configured on this server (OPENAI_API_KEY is empty).'
+          ? t('chat.disabled')
           : err instanceof ApiError
             ? err.message
-            : 'The assistant is unavailable right now.';
+            : t('chat.unavailable');
       append('error', msg);
     } finally {
       button.disabled = false;

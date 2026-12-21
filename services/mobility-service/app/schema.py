@@ -27,6 +27,14 @@ UPGRADES = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS poi_geom_gix ON poi USING GIST (geom)",
+    # Multilingual labels (es/eu/en) from Wikidata
+    "ALTER TABLE poi ADD COLUMN IF NOT EXISTS names jsonb",
+    "ALTER TABLE poi ADD COLUMN IF NOT EXISTS descriptions jsonb",
+    "ALTER TABLE poi ADD COLUMN IF NOT EXISTS wikipedia_urls jsonb",
+    # Semantic search: L2-normalised sentence embedding, so the dot product is the cosine similarity
+    "ALTER TABLE poi ADD COLUMN IF NOT EXISTS embedding real[]",
+    "ALTER TABLE poi ADD COLUMN IF NOT EXISTS embedding_model varchar(120)",
+    "ALTER TABLE poi ADD COLUMN IF NOT EXISTS embedding_text_hash char(64)",
 ]
 
 

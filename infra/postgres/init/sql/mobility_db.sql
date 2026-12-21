@@ -94,7 +94,13 @@ CREATE TABLE IF NOT EXISTS poi (
     image_url      text,
     wikipedia_url  text,
     source         varchar(10)  NOT NULL DEFAULT 'wikidata',   -- wikidata | demo
-    updated_at     timestamptz  NOT NULL DEFAULT now()
+    updated_at     timestamptz  NOT NULL DEFAULT now(),
+    names          jsonb,                              -- {"es": …, "eu": …, "en": …}
+    descriptions   jsonb,
+    wikipedia_urls jsonb,
+    embedding      real[],                             -- L2-normalised sentence embedding (semantic search)
+    embedding_model varchar(120),
+    embedding_text_hash char(64)
 );
 CREATE INDEX IF NOT EXISTS poi_geom_gix ON poi USING GIST (geom);
 

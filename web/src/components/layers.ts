@@ -2,9 +2,10 @@
  * surface and points of interest from Wikidata. */
 import * as L from 'leaflet';
 import { api } from '../api/client';
-import type { AqLevel, AqStation, BikeStation, Poi, PoiCategory } from '../api/types';
+import type { AqLevel, AqSnapshot, AqStation, BikeStation, FeatureCollection, Poi, PoiCategory } from '../api/types';
 import { aqChartSvg } from './aqChart';
 import { esc, LEVEL_LABEL, time } from '../format';
+import { t } from '../i18n';
 
 // European Air Quality Index colour scale (EEA)
 export const LEVEL_COLOR: Record<AqLevel, string> = {
@@ -17,16 +18,23 @@ export const LEVEL_COLOR: Record<AqLevel, string> = {
 };
 
 export const POI_LABEL: Record<PoiCategory, string> = {
-  museum: 'Museum',
-  monument: 'Monument',
-  culture: 'Theatre / music',
-  religious: 'Church',
-  bridge: 'Bridge',
-  park: 'Park',
-  square: 'Square',
-  sport: 'Stadium',
-  attraction: 'Attraction',
+  museum: t('poi.museum'),
+  monument: t('poi.monument'),
+  culture: t('poi.culture'),
+  religious: t('poi.religious'),
+  bridge: t('poi.bridge'),
+  park: t('poi.park'),
+  square: t('poi.square'),
+  sport: t('poi.sport'),
+  attraction: t('poi.attraction'),
 };
+
+/** "Linked Data: Turtle · JSON-LD" links to the resource's own RDF description. */
+export function ldLinks(kind: 'bike-stations' | 'air-quality-stations' | 'pois', id: string): string {
+  const a = (fmt: 'ttl' | 'jsonld', label: string) =>
+    `<a href="${esc(api.ldUrl(kind, id, fmt))}" target="_blank" rel="noopener">${label}</a>`;
+  return `<span class="ld-links">${t('popup.linkedData')}: ${a('ttl', 'Turtle')} · ${a('jsonld', 'JSON-LD')}</span>`;
+}
 export const POI_COLOR = '#7c3aed';
 
 const BIKE_REFRESH_MS = 60_000;
@@ -45,11 +53,12 @@ function bikePopup(s: BikeStation): string {
     <div class="popup">
       <strong>${esc(s.name)}</strong>
       <div class="popup-grid">
-        <span>Bikes</span><b>${s.bikesAvailable ?? '—'}</b>
-        <span>E-bikes</span><b>${s.ebikesAvailable ?? '—'}</b>
-        <span>Free docks</span><b>${s.docksAvailable ?? '—'}</b>
+        <span>${t('popup.bikes')}</span><b>${s.bikesAvailable ?? '—'}</b>
+        <span>${t('popup.ebikes')}</span><b>${s.ebikesAvailable ?? '—'}</b>
+        <span>${t('popup.docks')}</span><b>${s.docksAvailable ?? '—'}</b>
       </div>
-      <small>Updated ${time(s.reportedAt)}${s.source === 'mock' ? ' · <em>demo data</em>' : ' · Bilbaobizi'}</small>
+      <small>${t('popup.updated', { time: time(s.reportedAt) })}${s.source === 'mock' ? ` · <em>${t('common.demoData')}</em>` : ' · Bilbaobizi'}</small>
+      <small>${ldLinks('bike-stations', s.stationId)}</small>
     </div>`;
 }
 
@@ -61,8 +70,9 @@ function aqPopup(s: AqStation, history: string): string {
         <span>NO₂</span><b>${s.no2 ?? '—'} µg/m³</b>
         <span>PM10</span><b>${s.pm10 ?? '—'} µg/m³</b>
       </div>
-      <small>Hourly average · ${time(s.measuredAt)} · ${s.source === 'mock' ? '<em>demo data</em>' : 'Open Data Euskadi'}</small>
+      <small>${t('popup.hourly')} · ${time(s.measuredAt)} · ${s.source === 'mock' ? `<em>${t('common.demoData')}</em>` : s.source === 'demo' ? `<em>${t('alerts.simulatedBadge')}</em>` : 'Open Data Euskadi'}</small>
       <div class="aq-history">${history}</div>
+      <small>${ldLinks('air-quality-stations', s.stationId)}</small>
     </div>`;
 }
 
@@ -77,7 +87,8 @@ export function poiPopup(p: Poi): string {
       ${p.imageUrl ? `<img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" loading="lazy" />` : ''}
       <strong>${esc(p.name)}</strong> <span class="badge poi-badge">${POI_LABEL[p.category]}</span>
       ${p.description ? `<p>${esc(p.description)}</p>` : ''}
-      <small>${links || (p.source === 'demo' ? '<em>demo data</em>' : '')}${p.imageUrl ? ' · Image: Wikimedia Commons' : ''}</small>
+      <small>${links || (p.source === 'demo' ? `<em>${t('common.demoData')}</em>` : '')}${p.imageUrl ? ` · ${t('popup.image')}` : ''}</small>
+      <small>${ldLinks('pois', p.poiId)}</small>
     </div>`;
 }
 
@@ -89,6 +100,8 @@ export interface DataLayers {
   pois: L.LayerGroup;
   refreshAll(): Promise<void>;
   setPollution(mode: PollutionMode): Promise<void>;
+  /** Redraw the air-quality stations from a live (SSE) update. */
+  applyLive(snapshot: AqSnapshot): void;
 }
 
 export function createDataLayers(map: L.Map, statusEl: HTMLElement): DataLayers {
@@ -97,7 +110,7 @@ export function createDataLayers(map: L.Map, statusEl: HTMLElement): DataLayers 
   const aq = L.layerGroup().addTo(map);
   const pois = L.layerGroup(); // off by default, toggled from the panel
   const canvas = L.canvas({ padding: 0.2 });
-  const status = { bikes: 'Loading bike stations…', aq: 'Loading air quality…', pois: '', pollution: '' };
+  const status = { bikes: t('status.loadingBikes'), aq: t('status.loadingAq'), pois: '', pollution: '' };
   let pollutionMode: PollutionMode = 'off';
 
   const renderStatus = () => {
@@ -120,42 +133,65 @@ export function createDataLayers(map: L.Map, statusEl: HTMLElement): DataLayers 
           .bindPopup(bikePopup(p))
           .addTo(bikes);
       }
-      const demo = fc.features.some((f) => f.properties.source === 'mock') ? ' · <em>demo</em>' : '';
-      status.bikes = `<b>${fc.features.length}</b> Bilbaobizi stations · <b>${total}</b> bikes · ${time(fc.dataUpdatedAt)}${demo}`;
+      const demo = fc.features.some((f) => f.properties.source === 'mock') ? ` · <em>${t('common.demo')}</em>` : '';
+      status.bikes = t('status.bikes', { n: fc.features.length, bikes: total, time: time(fc.dataUpdatedAt) }) + demo;
     } catch (err) {
-      status.bikes = `Bike data unavailable (${esc((err as Error).message)})`;
+      status.bikes = t('status.bikesErr', { err: esc((err as Error).message) });
     }
+    renderStatus();
+  }
+
+  function drawAq(fc: FeatureCollection<AqStation>) {
+    aq.clearLayers();
+    for (const f of fc.features) {
+      const p = f.properties;
+      const [lon, lat] = f.geometry.coordinates;
+      const marker = L.circleMarker([lat, lon], {
+        radius: 12, color: p.source === 'demo' ? '#dc2626' : '#1f2937', weight: p.source === 'demo' ? 3 : 1.5,
+        fillColor: LEVEL_COLOR[p.level], fillOpacity: 0.85,
+      })
+        .bindPopup(aqPopup(p, `<small>${t('popup.loadingHistory')}</small>`), { maxWidth: 300, minWidth: 280 })
+        .bindTooltip(`${p.name}: ${LEVEL_LABEL[p.level]}`, { direction: 'top' })
+        .addTo(aq);
+      // History is fetched when the popup opens (one request per station, on demand)
+      marker.on('popupopen', async () => {
+        try {
+          const rows = await api.aqHistory(p.stationId);
+          marker.setPopupContent(aqPopup(p, aqChartSvg(rows)));
+        } catch {
+          marker.setPopupContent(aqPopup(p, `<small>${t('popup.historyUnavailable')}</small>`));
+        }
+      });
+    }
+    const demo = fc.features.some((f) => f.properties.source === 'mock') ? ` · <em>${t('common.demo')}</em>` : '';
+    status.aq = t('status.aq', { n: fc.features.length, time: time(fc.dataUpdatedAt) }) + demo;
     renderStatus();
   }
 
   async function refreshAq() {
     try {
-      const fc = await api.aqStations();
-      aq.clearLayers();
-      for (const f of fc.features) {
-        const p = f.properties;
-        const [lon, lat] = f.geometry.coordinates;
-        const marker = L.circleMarker([lat, lon], { radius: 12, color: '#1f2937', weight: 1.5, fillColor: LEVEL_COLOR[p.level], fillOpacity: 0.85 })
-          .bindPopup(aqPopup(p, '<small>Loading the last 48 h…</small>'), { maxWidth: 300, minWidth: 280 })
-          .bindTooltip(`${p.name}: ${LEVEL_LABEL[p.level]}`, { direction: 'top' })
-          .addTo(aq);
-        // History is fetched when the popup opens (one request per station, on demand)
-        marker.on('popupopen', async () => {
-          try {
-            const rows = await api.aqHistory(p.stationId);
-            marker.setPopupContent(aqPopup(p, aqChartSvg(rows)));
-          } catch {
-            marker.setPopupContent(aqPopup(p, '<small>History unavailable.</small>'));
-          }
-        });
-      }
-      const demo = fc.features.some((f) => f.properties.source === 'mock') ? ' · <em>demo</em>' : '';
-      status.aq = `<b>${fc.features.length}</b> air-quality stations · hour ${time(fc.dataUpdatedAt)}${demo}`;
+      drawAq(await api.aqStations());
     } catch (err) {
-      status.aq = `Air-quality data unavailable (${esc((err as Error).message)})`;
+      status.aq = t('status.aqErr', { err: esc((err as Error).message) });
+      renderStatus();
     }
-    renderStatus();
     if (pollutionMode !== 'off') await drawPollution();
+  }
+
+  function applyLive(snap: AqSnapshot) {
+    drawAq({
+      type: 'FeatureCollection',
+      dataUpdatedAt: snap.referenceHour,
+      features: snap.stations.map((s) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+        properties: {
+          stationId: s.stationId, name: s.name, municipality: null, stationType: null, measuredAt: s.measuredAt,
+          no2: s.no2, pm10: s.pm10, level: s.level, source: s.source,
+        },
+      })),
+    });
+    if (pollutionMode !== 'off' && !snap.demo) void drawPollution();
   }
 
   async function loadPois() {
@@ -169,10 +205,10 @@ export function createDataLayers(map: L.Map, statusEl: HTMLElement): DataLayers 
           .bindTooltip(f.properties.name, { direction: 'top' })
           .addTo(pois);
       }
-      const demo = fc.features.some((f) => f.properties.source === 'demo') ? ' · <em>demo</em>' : ' · Wikidata';
-      status.pois = `<b>${fc.features.length}</b> points of interest${demo}`;
+      const demo = fc.features.some((f) => f.properties.source === 'demo') ? ` · <em>${t('common.demo')}</em>` : ' · Wikidata';
+      status.pois = t('status.pois', { n: fc.features.length }) + demo;
     } catch (err) {
-      status.pois = `Points of interest unavailable (${esc((err as Error).message)})`;
+      status.pois = t('status.poisErr', { err: esc((err as Error).message) });
     }
     renderStatus();
   }
@@ -195,10 +231,10 @@ export function createDataLayers(map: L.Map, statusEl: HTMLElement): DataLayers 
       }
       const label = g.pollutant === 'NO2' ? 'NO₂' : 'PM10';
       status.pollution = g.cells.length
-        ? `Estimated ${label} surface · ${g.stationsUsed} stations · ${g.cellSizeM} m cells · hour ${time(g.referenceHour)}`
-        : `No recent ${label} data to estimate the surface`;
+        ? t('status.surface', { p: label, n: g.stationsUsed, cell: g.cellSizeM, time: time(g.referenceHour) })
+        : t('status.noSurface', { p: label });
     } catch (err) {
-      status.pollution = `Pollution surface unavailable (${esc((err as Error).message)})`;
+      status.pollution = t('status.surfaceErr', { err: esc((err as Error).message) });
     }
     renderStatus();
   }
@@ -218,5 +254,6 @@ export function createDataLayers(map: L.Map, statusEl: HTMLElement): DataLayers 
       pollutionMode = mode;
       await drawPollution();
     },
+    applyLive,
   };
 }

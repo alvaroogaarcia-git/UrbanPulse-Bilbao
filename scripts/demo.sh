@@ -273,6 +273,46 @@ fi
 req GET /auth/oauth/facebook/start
 expect 404 "proveedor desconocido rechazado"
 
+# ============================================================ WEB DE DATOS (2) Y TIEMPO REAL
+step 22 "Linked Data: publicamos nuestros datos como RDF" "§4-5 Web de Datos (publicar, no solo consumir)" \
+"Cada estación, observación y POI tiene una IRI HTTP que devuelve su descripción RDF (JSON-LD o
+Turtle según el Accept). Vocabularios: schema.org, GeoSPARQL, SOSA, Dublin Core, VoID; los POIs
+se enlazan con owl:sameAs a su entidad de Wikidata."
+req GET "/mobility/ld/dataset?format=ttl"
+expect 200 "dataset completo en Turtle"
+printf '%s' "$BODY" | grep -m1 "void:triples" | sed 's/^/   /'
+POI=$(req GET /mobility/pois >/dev/null; py 'print(d["features"][0]["properties"]["poiId"] if d and d["features"] else "")')
+req GET "/mobility/ld/pois/$POI" "" "" "Accept: application/ld+json"
+expect 200 "POI $POI en JSON-LD"
+py 'n=[x for x in d["@graph"] if "owl:sameAs" in x]; print("   owl:sameAs →", n[0]["owl:sameAs"]["@id"] if n else "(POI de demo, sin Wikidata)")'
+
+step 23 "Tiempo real: Server-Sent Events" "Comunicación en tiempo real servidor → navegador" \
+"El navegador abre una conexión que el servidor mantiene; tras cada ingesta horaria empuja un
+evento aq-update con todas las estaciones. Aquí escuchamos 4 segundos."
+BODY=$(curl -sN --max-time 4 "$API/mobility/events/air-quality" 2>/dev/null || true)
+if printf '%s' "$BODY" | grep -q "^event: aq-update"; then CODE=200; else CODE=000; fi
+expect 200 "evento aq-update recibido por el stream"
+
+step 24 "Alertas de contaminación para rutas guardadas" "Servicio que reacciona a datos nuevos" \
+"Con un episodio simulado (NO₂ 260 µg/m³ junto a la ruta), el servicio evalúa la exposición de la
+ruta con el mismo modelo IDW del planificador y devuelve la alerta."
+req POST /mobility/air-quality/route-alerts '{"routes":[{"id":"r1","name":"Moyúa → San Mamés","coordinates":[[-2.9350,43.2630],[-2.9496,43.2642]]}],"stations":[{"stationId":"x","name":"Simulada","lon":-2.942,"lat":43.264,"no2":260,"pm10":30}]}'
+expect 200 "alertas calculadas"
+py 'for a in d: print("  ", a["name"], "→", a["severity"], "· exposición", a["exposureIndex"], "· motivos", a["reasons"])'
+
+step 25 "Búsqueda semántica de lugares" "Embeddings multilingües + similitud coseno en PostgreSQL" \
+"La consulta y cada POI se convierten en vectores con un modelo local multilingüe; se ordenan por
+significado, no por palabras. Si el modelo aún no está listo responde en modo texto."
+req GET "/mobility/pois/search?q=algo%20tranquilo%20con%20arte%20cerca%20de%20la%20r%C3%ADa&limit=5"
+expect 200 "resultados ordenados"
+py 'print("   modo:", d["mode"]); [print("   -", r["name"], "·", r["category"], "·", r["score"]) for r in d["results"]]'
+
+step 26 "API GraphQL" "Otro estilo de API: el cliente elige los campos" \
+"Una sola petición pide estaciones de aire con su nivel y dos POIs con el nombre en euskera."
+req POST /graphql '{"query":"{ airQualityStations { name level no2 } pointsOfInterest(limit: 2, lang: \"eu\") { name category linkedData } }"}'
+expect 200 "respuesta GraphQL"
+py 'print("  ", len(d["data"]["airQualityStations"]), "estaciones ·", [p["name"] for p in d["data"]["pointsOfInterest"]])'
+
 # ============================================================ RESUMEN
 echo
 echo "${B}━━━ Resultado: ${G}$PASS correctos${N}${B} · $( [ $FAIL -gt 0 ] && echo "${R}$FAIL fallidos${N}" || echo "0 fallidos" )${N}"

@@ -4,6 +4,10 @@
 services:
   db:
     ports: !reset []
+  mobility-service:
+    environment:
+      PUBLIC_BASE_URL: https://${DOMAIN}
+      DEMO_TOOLS_ENABLED: "false"
   user-service:
     environment:
       PUBLIC_BASE_URL: https://${DOMAIN}   # social sign-in redirect URIs: https://<domain>/api/auth/oauth/<provider>/callback

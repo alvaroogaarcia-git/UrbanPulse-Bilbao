@@ -107,6 +107,16 @@ def ingest_mock() -> int:
 
 
 def run() -> None:
+    try:
+        _run()
+    finally:
+        # push the new values to every open browser (Server-Sent Events)
+        from ..routers.events import publish_aq_update
+
+        publish_aq_update()
+
+
+def _run() -> None:
     s = get_settings()
     run_id = runlog.start("euskadi_aq")
     if s.aq_mode == "mock":

@@ -162,6 +162,19 @@ class RoutePoi(PoiProperties):
     position: float = Field(description="0 = start of the route, 1 = end")
 
 
+class PoiSearchHit(PoiProperties):
+    lat: float
+    lon: float
+    score: float | None = Field(default=None, description="Cosine similarity 0..1 (semantic mode only)")
+
+
+class PoiSearchResult(CamelModel):
+    query: str
+    mode: Literal["semantic", "text"] = Field(description="semantic = embeddings; text = fallback text match")
+    model: str | None = None
+    results: list[PoiSearchHit]
+
+
 # ---------------------------------------------------------------- Routes
 class RoutePlanRequest(CamelModel):
     origin: LatLon
@@ -246,3 +259,5 @@ class Health(CamelModel):
     wikidata_last_success: datetime | None = None
     routing: Literal["ors", "osrm", "fallback"]
     assistant_enabled: bool
+    semantic_search: Literal["ready", "loading", "text-only", "disabled"] | None = None
+    live_listeners: int | None = Field(default=None, description="Open Server-Sent Events connections")

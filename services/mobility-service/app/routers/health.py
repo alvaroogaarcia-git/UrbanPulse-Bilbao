@@ -1,12 +1,22 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from .. import repo
+from .. import repo, semantic
+from ..alerts import hub
 from ..config import get_settings
 from ..db import connect, ping
 from ..schemas import Health
 
 router = APIRouter(tags=["Health"])
+
+
+def _semantic_state() -> str:
+    st = semantic.model_status()
+    if not st["enabled"]:
+        return "disabled"
+    if st["loaded"]:
+        return "ready"
+    return "text-only" if st["error"] else "loading"
 
 
 @router.get("/health", response_model=Health, summary="Liveness + data freshness")
@@ -17,6 +27,8 @@ def health():
         "db": "up",
         "routing": "ors" if s.ors_api_key else ("osrm" if s.osrm_enabled else "fallback"),
         "assistant_enabled": bool(s.openai_api_key),
+        "semantic_search": _semantic_state(),
+        "live_listeners": hub.subscribers,
     }
     if not ping():
         body.update(status="degraded", db="down")

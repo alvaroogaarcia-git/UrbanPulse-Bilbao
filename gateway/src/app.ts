@@ -65,6 +65,7 @@ export function createApp() {
   app.use('/api/users', requireAuth, p.users);
   app.use('/api/mobility', p.mobility);
   app.use('/api/assistant', requireAuth, p.assistant);
+  app.use('/api/graphql', p.graphql);
 
   app.use(notFound);
   app.use(errorHandler);

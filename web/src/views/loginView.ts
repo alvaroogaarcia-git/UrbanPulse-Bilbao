@@ -13,38 +13,39 @@ const brandIcon = (id: ProviderId, name: string) => {
     : `<span class="social-icon social-letter" aria-hidden="true">${esc(name[0])}</span>`;
 };
 import { esc, qs, toast } from '../format';
+import { t } from '../i18n';
 import { store } from '../state/store';
 
 export function createLoginView(root: HTMLElement) {
   root.innerHTML = `
     <div class="card auth">
-      <section id="social" class="social" hidden aria-label="Sign in with another account">
+      <section id="social" class="social" hidden aria-label="${t('login.social')}">
         <div class="social-buttons" id="social-buttons"></div>
         <label class="check"><input type="checkbox" id="social-consent" checked />
-          <span>If this creates a new account: keep my trip history to compute my CO₂ savings.</span></label>
-        <p class="social-note">By continuing you accept the privacy policy. We receive only your name, email and an account id from the provider — never your password.</p>
-        <div class="divider"><span>or use your email</span></div>
+          <span>${t('login.consentSocial')}</span></label>
+        <p class="social-note">${t('login.socialNote')}</p>
+        <div class="divider"><span>${t('login.or')}</span></div>
       </section>
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" class="tab active" data-tab="login" aria-selected="true">Log in</button>
-        <button type="button" role="tab" class="tab" data-tab="register" aria-selected="false">Create account</button>
+        <button type="button" role="tab" class="tab active" data-tab="login" aria-selected="true">${t('login.tabLogin')}</button>
+        <button type="button" role="tab" class="tab" data-tab="register" aria-selected="false">${t('login.tabRegister')}</button>
       </div>
 
       <form id="login-form" class="stack" data-panel="login">
-        <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required /></label>
-        <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required /></label>
-        <button class="btn primary" type="submit">Log in</button>
+        <label class="field"><span>${t('login.email')}</span><input name="email" type="email" autocomplete="email" required /></label>
+        <label class="field"><span>${t('login.password')}</span><input name="password" type="password" autocomplete="current-password" required /></label>
+        <button class="btn primary" type="submit">${t('login.submitLogin')}</button>
       </form>
 
       <form id="register-form" class="stack" data-panel="register" hidden>
-        <label class="field"><span>Name</span><input name="displayName" maxlength="80" autocomplete="nickname" required /></label>
-        <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required /></label>
-        <label class="field"><span>Password <small>(min. 8 characters)</small></span><input name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required /></label>
+        <label class="field"><span>${t('login.name')}</span><input name="displayName" maxlength="80" autocomplete="nickname" required /></label>
+        <label class="field"><span>${t('login.email')}</span><input name="email" type="email" autocomplete="email" required /></label>
+        <label class="field"><span>${t('login.password')} <small>${t('login.min8')}</small></span><input name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required /></label>
         <label class="check"><input type="checkbox" name="consentHistory" checked />
-          <span>Keep my trip history to compute my CO₂ savings (you can turn this off or delete everything later).</span></label>
+          <span>${t('login.consent')}</span></label>
         <label class="check"><input type="checkbox" name="acceptPrivacyPolicy" required />
-          <span>I accept the privacy policy: we store only my email, name, saved routes and trips I log, in the EU.</span></label>
-        <button class="btn primary" type="submit">Create account</button>
+          <span>${t('login.privacy')}</span></label>
+        <button class="btn primary" type="submit">${t('login.submitRegister')}</button>
       </form>
       <p class="form-error" id="auth-error" role="alert" hidden></p>
     </div>`;
@@ -58,7 +59,7 @@ export function createLoginView(root: HTMLElement) {
       if (!providers.length) return;
       qs(root, '#social-buttons').innerHTML = providers
         .map((p) => `<button type="button" class="btn social-btn" data-provider="${esc(p.id)}">
-            ${brandIcon(p.id, p.name)}Continue with ${esc(p.name)}</button>`)
+            ${brandIcon(p.id, p.name)}${esc(t('login.continueWith', { name: p.name }))}</button>`)
         .join('');
       qs(root, '#social').hidden = false;
     })
@@ -72,7 +73,7 @@ export function createLoginView(root: HTMLElement) {
     location.assign(api.oauthStartUrl(btn.dataset.provider as ProviderId, consent));
   });
   const showError = (err: unknown) => {
-    let msg = err instanceof ApiError ? err.message : 'Something went wrong';
+    let msg = err instanceof ApiError ? err.message : t('login.error');
     if (err instanceof ApiError && err.details?.length) {
       msg += ': ' + err.details.map((d) => `${d.field} ${d.issue}`).join('; ');
     }
@@ -93,7 +94,7 @@ export function createLoginView(root: HTMLElement) {
   );
 
   const done = (name: string) => {
-    toast(`Welcome, ${name}!`, 'success');
+    toast(t('login.welcome', { name }), 'success');
     location.hash = '#/profile';
   };
 

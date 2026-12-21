@@ -55,6 +55,18 @@ class Settings(BaseSettings):
     who_no2_ugm3: float = 25.0
     who_pm10_ugm3: float = 45.0
 
+    # --- Linked Data: public address used to mint dereferenceable IRIs ---
+    public_base_url: str = "http://localhost:5173"
+
+    # --- Real-time events (SSE) ---
+    sse_heartbeat_s: float = 10.0  # below the gateway's proxy timeout (15 s)
+    demo_tools_enabled: bool = False  # POST /events/demo-spike (dev only)
+
+    # --- Semantic search (multilingual sentence embeddings, run locally) ---
+    semantic_enabled: bool = True
+    semantic_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    semantic_cache_dir: str = "/opt/models"
+
     # --- Optional assistant ---
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"

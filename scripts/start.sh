@@ -63,6 +63,8 @@ cat <<EOF
   ─────────────────────────────────────────────
   App (SPA):        $web
   Swagger UI:       $api
+  GraphQL:          ${web%/}/api/graphql
+  Linked Data:      ${web%/}/api/mobility/ld/dataset?format=ttl
   Social sign-in:   ${social:-none configured (email + password only)}
   Redirect URIs to register at Google / GitHub / Claude:
      ${PUBLIC_BASE_URL:-$web}/api/auth/oauth/google/callback

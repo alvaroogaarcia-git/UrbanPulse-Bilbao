@@ -1,4 +1,5 @@
 /** Typed fetch wrapper for the API Gateway (async/await, JWT, error mapping). */
+import { lang } from '../i18n';
 import { store } from '../state/store';
 import type {
   AqGrid,
@@ -12,11 +13,14 @@ import type {
   Dashboard,
   FeatureCollection,
   LatLon,
+  LiveStation,
   Page,
   Place,
   Poi,
+  PoiSearchResult,
   Priority,
   ProviderId,
+  RouteAlert,
   RoutePlan,
   RoutePoi,
   SavedRoute,
@@ -117,9 +121,21 @@ export const api = {
   aqHistory: (stationId: string) =>
     request<AqMeasurement[]>('GET', `/mobility/air-quality/stations/${encodeURIComponent(stationId)}/measurements`),
   aqGrid: (pollutant: 'NO2' | 'PM10') => request<AqGrid>('GET', `/mobility/air-quality/grid${qs({ pollutant })}`),
-  pois: () => request<FeatureCollection<Poi>>('GET', '/mobility/pois'),
+  pois: () => request<FeatureCollection<Poi>>('GET', `/mobility/pois${qs({ lang })}`),
   routePois: (planId: string, altIndex: number) =>
-    request<RoutePoi[]>('GET', `/mobility/routes/plans/${planId}/alternatives/${altIndex}/pois`),
+    request<RoutePoi[]>('GET', `/mobility/routes/plans/${planId}/alternatives/${altIndex}/pois${qs({ lang })}`),
+  searchPois: (q: string, limit = 8) =>
+    request<PoiSearchResult>('GET', `/mobility/pois/search${qs({ q, lang, limit })}`),
+  routeAlerts: (routes: { id: string; name: string; coordinates: number[][] }[], stations?: LiveStation[]) =>
+    request<RouteAlert[]>('POST', '/mobility/air-quality/route-alerts', { routes, stations }),
+  demoSpike: () => request<{ station: string; no2: number; level: string }>('POST', '/mobility/events/demo-spike'),
+  /** Server-Sent Events stream of air-quality updates */
+  liveUrl: () => `${BASE}/api/mobility/events/air-quality`,
+  /** Linked Data documents (dereferenceable IRIs) */
+  ldUrl: (kind: 'bike-stations' | 'air-quality-stations' | 'pois' | 'dataset', id?: string, format: 'ttl' | 'jsonld' = 'ttl') =>
+    `${BASE}/api/mobility/ld/${kind}${id ? `/${encodeURIComponent(id).replace(/%3A/gi, ':')}` : ''}?format=${format}`,
+  graphqlUrl: () => `${BASE}/api/graphql`,
+  docsUrl: () => `${BASE}/api/docs`,
   geocode: (q: string) => request<Place[]>('GET', `/mobility/geocode${qs({ q })}`),
   planRoute: (origin: LatLon, destination: LatLon, mode: TravelMode, priority: Priority) =>
     request<RoutePlan>('POST', '/mobility/routes/plans', { origin, destination, mode, priority }),

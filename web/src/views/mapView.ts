@@ -4,8 +4,11 @@ import type { TravelMode } from '../api/types';
 import { addBasemaps } from '../components/basemaps';
 import { createChatPanel, chatHtml } from '../components/chatPanel';
 import { createDataLayers, LEVEL_COLOR, type PollutionMode } from '../components/layers';
+import { createLivePanel, liveHtml } from '../components/livePanel';
 import { createRoutePanel, routeFormHtml } from '../components/routePanel';
+import { apiLinksHtml, createSearchPanel, searchHtml } from '../components/searchPanel';
 import { LEVEL_LABEL, qs } from '../format';
+import { t } from '../i18n';
 import { store } from '../state/store';
 
 const BILBAO: L.LatLngExpression = [43.2630, -2.9350];
@@ -14,35 +17,40 @@ export function createMapView(root: HTMLElement) {
   root.innerHTML = `
     <aside class="panel">
       ${routeFormHtml}
+      ${liveHtml}
       <section class="card layers">
-        <h2>Live layers</h2>
-        <label class="toggle"><input type="checkbox" id="layer-bikes" checked /> Bilbaobizi stations</label>
-        <label class="toggle"><input type="checkbox" id="layer-aq" checked /> Air-quality stations (NO₂ / PM10)</label>
-        <label class="toggle"><input type="checkbox" id="layer-pois" /> Points of interest (Wikidata)</label>
+        <h2>${t('layers.title')}</h2>
+        <label class="toggle"><input type="checkbox" id="layer-bikes" checked /> ${t('layers.bikes')}</label>
+        <label class="toggle"><input type="checkbox" id="layer-aq" checked /> ${t('layers.aq')}</label>
+        <label class="toggle"><input type="checkbox" id="layer-pois" /> ${t('layers.pois')}</label>
         <label class="field compact">
-          <span>Estimated pollution</span>
+          <span>${t('layers.pollution')}</span>
           <select id="layer-pollution">
-            <option value="off">Off</option>
-            <option value="NO2">NO₂ surface</option>
-            <option value="PM10">PM10 surface</option>
+            <option value="off">${t('layers.off')}</option>
+            <option value="NO2">${t('layers.no2')}</option>
+            <option value="PM10">${t('layers.pm10')}</option>
           </select>
         </label>
         <ul class="status" id="layer-status"></ul>
-        <ul class="legend" aria-label="Air quality legend">
+        <ul class="legend" aria-label="${t('layers.legend')}">
           ${(['good', 'fair', 'moderate', 'poor', 'very_poor'] as const)
             .map((l) => `<li><span style="background:${LEVEL_COLOR[l]}"></span>${LEVEL_LABEL[l]}</li>`)
             .join('')}
         </ul>
       </section>
+      ${searchHtml}
       ${chatHtml}
+      ${apiLinksHtml}
     </aside>
-    <div id="map" class="map" role="application" aria-label="Map of Bilbao"></div>`;
+    <div id="map" class="map" role="application" aria-label="${t('map.aria')}"></div>`;
 
   const map = L.map(qs<HTMLElement>(root, '#map'), { zoomControl: true }).setView(BILBAO, 14);
   addBasemaps(map);
 
   const layers = createDataLayers(map, qs<HTMLElement>(root, '#layer-status'));
   const routePanel = createRoutePanel(root, map);
+  createSearchPanel(root, map);
+  createLivePanel(root, (snapshot) => layers.applyLive(snapshot));
   qs<HTMLSelectElement>(root, '#layer-pollution').addEventListener('change', (e) => {
     void layers.setPollution((e.target as HTMLSelectElement).value as PollutionMode);
   });
