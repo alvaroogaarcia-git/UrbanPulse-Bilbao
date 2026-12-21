@@ -24,6 +24,17 @@ if [ -n "${CODESPACE_NAME:-}" ]; then
   fi
 fi
 
+# Social sign-in keys stored once as Codespaces secrets (Settings → Codespaces → Secrets).
+# Secret names can't start with GITHUB_, so they use the UP_ prefix: UP_GITHUB_CLIENT_ID,
+# UP_GITHUB_CLIENT_SECRET, UP_GOOGLE_CLIENT_ID, UP_GOOGLE_CLIENT_SECRET, UP_CLAUDE_CLIENT_ID,
+# UP_CLAUDE_CLIENT_SECRET. Values in .env are used when no secret is set.
+for p in GOOGLE GITHUB CLAUDE; do
+  for k in CLIENT_ID CLIENT_SECRET; do
+    v="UP_${p}_${k}"
+    [ -n "${!v:-}" ] && export "${p}_${k}=${!v}"
+  done
+done
+
 echo "Building and starting containers (first time: a few minutes)…"
 docker compose up --build -d
 
@@ -45,12 +56,18 @@ else
   web="http://localhost:5173"
   api="http://localhost:8080/api/docs"
 fi
+social=$(curl -s http://localhost:8080/api/auth/providers 2>/dev/null | grep -o '"name":"[^"]*"' | cut -d'"' -f4 | paste -sd, - | sed 's/,/, /g' || true)
 cat <<EOF
 
   UrbanPulse Bilbao is up
   ─────────────────────────────────────────────
   App (SPA):        $web
   Swagger UI:       $api
+  Social sign-in:   ${social:-none configured (email + password only)}
+  Redirect URIs to register at Google / GitHub / Claude:
+     ${PUBLIC_BASE_URL:-$web}/api/auth/oauth/google/callback
+     ${PUBLIC_BASE_URL:-$web}/api/auth/oauth/github/callback
+     ${PUBLIC_BASE_URL:-$web}/api/auth/oauth/claude/callback
   Logs:             docker compose logs -f
   Stop:             docker compose down      (add -v to reset the database)
 EOF

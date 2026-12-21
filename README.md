@@ -149,6 +149,12 @@ only for providers whose `*_CLIENT_ID` **and** `*_CLIENT_SECRET` are set in your
 | GitHub | GitHub → Settings → Developer settings → *OAuth Apps* | Callback URL as above; generate a client secret. |
 | Claude | Claude Console → *OAuth apps* (Sign in with Claude, **beta**) | Needs a Claude Console organization on the Claude API where you are Admin. Choose *Sign in with Claude for individuals*, **confidential client**, create a client secret. New apps are in testing: only listed test users (max 10) can sign in until Anthropic approves the app. `http://localhost` redirect URIs are allowed. |
 
+**Codespaces, set once:** instead of editing `.env`, store the keys as Codespaces secrets
+(github.com → Settings → Codespaces → *New secret*, repository `UrbanPulse-Bilbao`) named
+`UP_GITHUB_CLIENT_ID`, `UP_GITHUB_CLIENT_SECRET`, `UP_GOOGLE_CLIENT_ID`, … (secret names can't start
+with `GITHUB_`). Every new or restarted codespace picks them up, and `scripts/start.sh` prints the
+exact redirect URIs to register.
+
 How it works (`services/user-service/src/oauth/`):
 - Authorization code flow; **PKCE S256** and **nonce** for Google and Claude (OpenID Connect),
   state for all. State, nonce, verifier and the consent choice live in a 10-minute, HMAC-signed,
