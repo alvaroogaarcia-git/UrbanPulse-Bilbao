@@ -16,7 +16,7 @@ automatically (first time ≈ 3–5 min; a 4-core machine is faster). When it fi
 - **8080 — API Gateway + Swagger** → add `/api/docs` to the URL
 
 Restart at any time with `bash scripts/start.sh` (add `--logs` to follow logs).
-Guided end-to-end test of the whole API (26 steps, 37 checks): `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
+Guided end-to-end test of the whole API (27 steps, 38 checks): `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
 Optional: put `ORS_API_KEY` (real street routing) and `OPENAI_API_KEY` (assistant) in `.env`,
 then run `docker compose up -d` again.
 
@@ -140,6 +140,7 @@ Routing chain: **OpenRouteService** (with `ORS_API_KEY`: streets + elevation) �
 | **Real-time pollution alerts** — Server-Sent Events stream pushed after every AQ ingestion; the browser asks which saved routes are affected (IDW exposure ≥ WHO guideline or a "poor" station ≤ 500 m) and shows/notifies | `app/alerts.py`, `routers/events.py`, `web/src/components/livePanel.ts` | "Pollution alerts" card → *Simulate an episode (demo)* (`DEMO_TOOLS_ENABLED`, off in production) |
 | **Semantic POI search** — local multilingual embeddings (fastembed, paraphrase-multilingual-MiniLM-L12-v2, baked into the image), vectors in `poi.embedding real[]`, cosine similarity in SQL; text fallback | `app/semantic.py`, `GET /api/mobility/pois/search` | "Find places": *algo tranquilo con arte cerca de la ría* |
 | **GraphQL** — read-only API (Strawberry) over stations, measurements, POIs and semantic search; GraphiQL explorer | `app/graphql_api.py`; gateway `/api/graphql` | `/api/graphql` in the browser |
+| **Air-quality zones (Voronoi)** — the area split into Thiessen polygons by nearest station with recent data (computed in metres, pure Python), each coloured by its NO₂/PM10 EAQI level; recoloured live by SSE updates | `app/zones.py`, `GET /api/mobility/air-quality/zones` | *Estimated pollution → NO₂ zones (nearest station)* |
 | **PWA** — installable (manifest, icons), offline app shell, last API responses and map tiles (service worker); personal data cleared on logout | `web/public/sw.js`, `manifest.webmanifest`, `web/src/pwa.ts` | Chrome → *Install app*; DevTools → Network → Offline |
 | **Spanish / Basque / English** — UI dictionary, language selector, POI names and descriptions from Wikidata labels in each language (`?lang=es\|eu\|en`) | `web/src/i18n.ts`; Wikidata SPARQL per-language labels | selector in the top bar |
 

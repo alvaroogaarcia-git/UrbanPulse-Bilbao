@@ -2,7 +2,7 @@
  * surface and points of interest from Wikidata. */
 import * as L from 'leaflet';
 import { api } from '../api/client';
-import type { AqLevel, AqSnapshot, AqStation, BikeStation, FeatureCollection, Poi, PoiCategory } from '../api/types';
+import type { AqLevel, AqSnapshot, AqStation, AqZoneProps, BikeStation, FeatureCollection, Poi, PoiCategory } from '../api/types';
 import { aqChartSvg } from './aqChart';
 import { esc, LEVEL_LABEL, time } from '../format';
 import { t } from '../i18n';
@@ -92,7 +92,30 @@ export function poiPopup(p: Poi): string {
     </div>`;
 }
 
-export type PollutionMode = 'off' | 'NO2' | 'PM10';
+export type PollutionMode = 'off' | 'NO2' | 'PM10' | 'zones-NO2' | 'zones-PM10';
+
+// European AQ index bands per pollutant (µg/m³, hourly) — same as the backend
+const BANDS: Record<'NO2' | 'PM10', [number, AqLevel][]> = {
+  NO2: [[40, 'good'], [90, 'fair'], [120, 'moderate'], [230, 'poor']],
+  PM10: [[20, 'good'], [40, 'fair'], [50, 'moderate'], [100, 'poor']],
+};
+export function pollutantLevel(p: 'NO2' | 'PM10', v: number | null): AqLevel {
+  if (v === null || v === undefined) return 'unknown';
+  for (const [upper, level] of BANDS[p]) if (v < upper) return level;
+  return 'very_poor';
+}
+
+function zonePopup(z: AqZoneProps): string {
+  const label = z.pollutant === 'NO2' ? 'NO₂' : 'PM10';
+  return `
+    <div class="popup">
+      <strong>${esc(t('zone.title', { name: z.name }))}</strong> <span class="badge level-${z.level}">${LEVEL_LABEL[z.level]}</span>
+      <div class="popup-grid"><span>${label}</span><b>${z.value ?? '—'} µg/m³</b></div>
+      <small>${t('zone.detail')}</small>
+      <small>${t('zone.area', { a: z.areaKm2 })} · ${t('popup.hourly')} · ${time(z.measuredAt)}${z.source === 'demo' ? ` · <em>${t('alerts.simulatedBadge')}</em>` : ''}</small>
+      <small>${ldLinks('air-quality-stations', z.stationId)}</small>
+    </div>`;
+}
 
 export interface DataLayers {
   bikes: L.LayerGroup;
@@ -112,6 +135,51 @@ export function createDataLayers(map: L.Map, statusEl: HTMLElement): DataLayers 
   const canvas = L.canvas({ padding: 0.2 });
   const status = { bikes: t('status.loadingBikes'), aq: t('status.loadingAq'), pois: '', pollution: '' };
   let pollutionMode: PollutionMode = 'off';
+  const zoneLayers = new Map<string, { layer: L.Path; props: AqZoneProps }>();
+
+  function styleZone(layer: L.Path, level: AqLevel, highlighted = false) {
+    layer.setStyle({ fillColor: LEVEL_COLOR[level], fillOpacity: 0.38, color: highlighted ? '#dc2626' : '#ffffff', weight: highlighted ? 3 : 1.5 });
+  }
+
+  async function drawZones(p: 'NO2' | 'PM10') {
+    const label = p === 'NO2' ? 'NO₂' : 'PM10';
+    try {
+      const fc = await api.aqZones(p);
+      pollution.clearLayers();
+      zoneLayers.clear();
+      L.geoJSON(fc as never, {
+        onEachFeature: (f, layer) => {
+          const props = (f as unknown as { properties: AqZoneProps }).properties;
+          const path = layer as L.Path;
+          styleZone(path, props.level);
+          path.bindTooltip(`${esc(props.name)} · ${label} ${props.value ?? '—'} µg/m³`, { sticky: true });
+          path.bindPopup(() => zonePopup(zoneLayers.get(props.stationId)?.props ?? props), { maxWidth: 280 });
+          zoneLayers.set(props.stationId, { layer: path, props });
+        },
+      }).addTo(pollution);
+      status.pollution = fc.features.length
+        ? t('status.zones', { p: label, n: fc.features.length, time: time(fc.referenceHour) })
+        : t('status.noZones', { p: label });
+    } catch (err) {
+      status.pollution = t('status.zonesErr', { err: esc((err as Error).message) });
+    }
+    renderStatus();
+  }
+
+  /** Live update: recolour the zones with the values just pushed (also simulated episodes). */
+  function recolourZones(snap: AqSnapshot) {
+    if (!pollutionMode.startsWith('zones-')) return;
+    const p = pollutionMode === 'zones-NO2' ? 'NO2' : 'PM10';
+    for (const s of snap.stations) {
+      const z = zoneLayers.get(s.stationId);
+      if (!z) continue;
+      const value = p === 'NO2' ? s.no2 : s.pm10;
+      const props: AqZoneProps = { ...z.props, value, level: pollutantLevel(p, value), measuredAt: s.measuredAt, source: s.source };
+      zoneLayers.set(s.stationId, { layer: z.layer, props });
+      styleZone(z.layer, props.level, s.source === 'demo');
+      z.layer.setTooltipContent(`${esc(props.name)} · ${p === 'NO2' ? 'NO₂' : 'PM10'} ${value ?? '—'} µg/m³`);
+    }
+  }
 
   const renderStatus = () => {
     statusEl.innerHTML = [status.bikes, status.aq, status.pois, status.pollution]
@@ -191,7 +259,8 @@ export function createDataLayers(map: L.Map, statusEl: HTMLElement): DataLayers 
         },
       })),
     });
-    if (pollutionMode !== 'off' && !snap.demo) void drawPollution();
+    if (snap.demo) recolourZones(snap);
+    else if (pollutionMode !== 'off') void drawPollution();
   }
 
   async function loadPois() {
@@ -214,14 +283,19 @@ export function createDataLayers(map: L.Map, statusEl: HTMLElement): DataLayers 
   }
 
   async function drawPollution() {
+    if (pollutionMode === 'zones-NO2' || pollutionMode === 'zones-PM10') {
+      await drawZones(pollutionMode === 'zones-NO2' ? 'NO2' : 'PM10');
+      return;
+    }
     pollution.clearLayers();
+    zoneLayers.clear();
     if (pollutionMode === 'off') {
       status.pollution = '';
       renderStatus();
       return;
     }
     try {
-      const g = await api.aqGrid(pollutionMode);
+      const g = await api.aqGrid(pollutionMode as 'NO2' | 'PM10');
       const dLat = g.latStep / 2, dLon = g.lonStep / 2;
       for (const c of g.cells) {
         L.rectangle(

@@ -129,6 +129,31 @@ class AqGrid(CamelModel):
     cells: list[AqGridCell]
 
 
+class AqZoneProperties(CamelModel):
+    station_id: str
+    name: str
+    pollutant: Literal["NO2", "PM10"]
+    value: float | None = Field(description="Latest hourly value (µg/m³)")
+    level: AqLevel
+    measured_at: datetime | None = None
+    area_km2: float
+    source: str | None = None
+
+
+class AqZoneFeature(CamelModel):
+    type: Literal["Feature"] = "Feature"
+    geometry: dict = Field(description="GeoJSON Polygon (WGS84)")
+    properties: AqZoneProperties
+
+
+class AqZoneCollection(CamelModel):
+    type: Literal["FeatureCollection"] = "FeatureCollection"
+    pollutant: Literal["NO2", "PM10"]
+    reference_hour: datetime | None = None
+    max_radius_m: int
+    features: list[AqZoneFeature]
+
+
 # --------------------------------------------------------------- POIs
 PoiCategory = Literal["museum", "monument", "culture", "religious", "bridge", "park", "square", "sport", "attraction"]
 

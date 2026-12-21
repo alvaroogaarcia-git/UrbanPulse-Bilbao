@@ -24,7 +24,7 @@ docker compose ps                # db, mobility-service, user-service, gateway, 
 bash scripts/demo.sh
 ```
 
-Ejecuta 26 pasos (37 comprobaciones) contra el Gateway e imprime para cada uno la
+Ejecuta 27 pasos (38 comprobaciones) contra el Gateway e imprime para cada uno la
 explicación y el punto del enunciado. Debe terminar con `28 correctos · 0 fallidos`.
 
 | Paso | Qué demuestra | Enunciado |
@@ -105,7 +105,11 @@ Abre el puerto **5173** (Codespaces: pestaña *Ports*).
     `{ airQualityStations { name level measurements(hours: 6) { measuredAt value } } }`.
 14. **PWA** — en Chrome, botón *Instalar app* arriba (o el icono de la barra de direcciones). En
     DevTools → Network marca *Offline* y recarga: la app sigue abriéndose con los últimos datos.
-15. **Idiomas** — selector arriba a la derecha: Español / Euskara / English. Los nombres de los POIs
+15. **Zonas por estación más cercana** — en *Contaminación estimada* elige *Zonas de NO₂ (estación
+    más cercana)*: Bilbao queda dividido en polígonos (Voronoi/Thiessen), cada uno del color del
+    NO₂ de su estación. Pulsa una zona: estación, valor, nivel y superficie. Con *Simular un
+    episodio* la zona de esa estación se pone roja al instante. → análisis espacial + tiempo real.
+16. **Idiomas** — selector arriba a la derecha: Español / Euskara / English. Los nombres de los POIs
     también cambian (etiquetas de Wikidata en cada idioma).
 
 ## 3. Swagger / OpenAPI
@@ -161,7 +165,8 @@ for i in $(seq 1 21); do curl -s -o /dev/null -w "%{http_code} " -X POST localho
 | Tiempo real (SSE) y alertas | `app/alerts.py`, `routers/events.py`, `components/livePanel.ts` | demo 23–24 · apartado 2.11 |
 | Búsqueda semántica (embeddings) | `app/semantic.py` | demo 25 · apartado 2.12 |
 | GraphQL | `app/graphql_api.py`, gateway `/api/graphql` | demo 26 · apartado 2.13 |
-| PWA e idiomas | `web/public/sw.js`, `web/src/pwa.ts`, `web/src/i18n.ts` | apartados 2.14–2.15 |
+| Zonas por estación (Voronoi) | `app/zones.py`, `routers/air_quality.py` (`/zones`) | demo 27 · apartado 2.15 |
+| PWA e idiomas | `web/public/sw.js`, `web/src/pwa.ts`, `web/src/i18n.ts` | apartados 2.14 y 2.16 |
 | LLM de terceros (opcional) | `app/routers/assistant.py` (function calling) | apartado 2.8 |
 | Autenticación JWT / endpoints protegidos | `gateway/src/middleware/core.ts`, `authService.ts` | demo pasos 8–10 |
 | Inicio de sesión con Google / GitHub / Claude (OAuth 2.0 + OIDC) | `user-service/src/oauth/`, `web/src/oauthReturn.ts` | demo paso 21 · README «Social sign-in» |

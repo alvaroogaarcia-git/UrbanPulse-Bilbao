@@ -313,6 +313,14 @@ req POST /graphql '{"query":"{ airQualityStations { name level no2 } pointsOfInt
 expect 200 "respuesta GraphQL"
 py 'print("  ", len(d["data"]["airQualityStations"]), "estaciones ·", [p["name"] for p in d["data"]["pointsOfInterest"]])'
 
+step 27 "Zonas por estación más cercana (Voronoi)" "Análisis espacial de los datos abiertos" \
+"Divide el área en polígonos de Thiessen: cada punto pertenece a la estación con dato reciente
+más cercana (distancias en metros). Cada zona lleva el nivel europeo de su NO₂."
+req GET "/mobility/air-quality/zones?pollutant=NO2"
+expect 200 "zonas de NO₂"
+py 'f=d["features"]; print("  ", len(f), "zonas · área total", round(sum(x["properties"]["areaKm2"] for x in f)), "km²")
+for x in sorted(f, key=lambda x: -(x["properties"]["value"] or 0))[:4]: p=x["properties"]; print("   -", p["name"], p["value"], "µg/m³ ·", p["level"], "·", p["areaKm2"], "km²")'
+
 # ============================================================ RESUMEN
 echo
 echo "${B}━━━ Resultado: ${G}$PASS correctos${N}${B} · $( [ $FAIL -gt 0 ] && echo "${R}$FAIL fallidos${N}" || echo "0 fallidos" )${N}"

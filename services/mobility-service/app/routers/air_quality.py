@@ -7,7 +7,8 @@ from ..db import connect
 from ..errors import AppError
 from ..config import get_settings
 from ..routing.exposure import eaqi_level, idw_grid, level_rank, pollutant_level
-from ..schemas import AqGrid, AqMeasurement, AqStationCollection, AqSummary, Pollutant
+from ..schemas import AqGrid, AqMeasurement, AqStationCollection, AqSummary, AqZoneCollection, Pollutant
+from ..zones import ZoneSite, voronoi_zones
 from .common import GeoJSONResponse, bbox_param
 
 router = APIRouter(prefix="/air-quality", tags=["Air quality"])
@@ -97,4 +98,49 @@ def grid(
         "lon_step": lon_step,
         "stations_used": used,
         "cells": [{"lat": c.lat, "lon": c.lon, "value": c.value, "level": pollutant_level(pollutant, c.value)} for c in cells],
+    }
+
+
+@router.get("/zones", response_model=AqZoneCollection, response_class=GeoJSONResponse,
+            summary="Zones by nearest monitoring station (Voronoi), coloured by the latest NO2 / PM10 level",
+            description="Splits the service area into Thiessen (Voronoi) polygons: every place belongs to the "
+                        "closest station with a recent value of the pollutant. Computed in metres. "
+                        "`maxRadius` (m) limits each zone to a disk around its station; 0 = no limit.")
+def zones(
+    pollutant: str = Query(default="NO2", pattern="^(NO2|PM10)$"),
+    max_radius: int = Query(default=0, ge=0, le=20000, alias="maxRadius"),
+):
+    s = get_settings()
+    with connect() as conn:
+        readings, ref = repo.aq_readings_for_scoring(conn, s.aq_max_age_hours)
+        info = {str(r["station_id"]): r for r in repo.aq_latest(conn)}
+    sites = []
+    for st in readings:
+        value = st.no2 if pollutant == "NO2" else st.pm10
+        if value is None:
+            continue
+        row = info.get(str(st.station_id), {})
+        sites.append(ZoneSite(
+            station_id=str(st.station_id), name=row.get("name") or str(st.station_id), lon=st.lon, lat=st.lat,
+            value=value, measured_at=row.get("no2_at" if pollutant == "NO2" else "pm10_at"), source=row.get("source"),
+        ))
+    result = voronoi_zones(sites, s.service_area, float(max_radius))
+    return {
+        "type": "FeatureCollection",
+        "pollutant": pollutant,
+        "reference_hour": ref,
+        "max_radius_m": max_radius,
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": {"type": "Polygon", "coordinates": [z.ring]},
+                "properties": {
+                    "station_id": z.site.station_id, "name": z.site.name, "pollutant": pollutant,
+                    "value": round(z.site.value, 1) if z.site.value is not None else None,
+                    "level": pollutant_level(pollutant, z.site.value), "measured_at": z.site.measured_at,
+                    "area_km2": z.area_km2, "source": z.site.source,
+                },
+            }
+            for z in result
+        ],
     }

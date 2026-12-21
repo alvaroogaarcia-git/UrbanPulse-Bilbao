@@ -29,6 +29,8 @@ export function createMapView(root: HTMLElement) {
             <option value="off">${t('layers.off')}</option>
             <option value="NO2">${t('layers.no2')}</option>
             <option value="PM10">${t('layers.pm10')}</option>
+            <option value="zones-NO2">${t('layers.no2Zones')}</option>
+            <option value="zones-PM10">${t('layers.pm10Zones')}</option>
           </select>
         </label>
         <ul class="status" id="layer-status"></ul>

@@ -3,6 +3,7 @@ import { lang } from '../i18n';
 import { store } from '../state/store';
 import type {
   AqGrid,
+  AqZoneCollection,
   AqMeasurement,
   AqStation,
   AuthProvider,
@@ -121,6 +122,7 @@ export const api = {
   aqHistory: (stationId: string) =>
     request<AqMeasurement[]>('GET', `/mobility/air-quality/stations/${encodeURIComponent(stationId)}/measurements`),
   aqGrid: (pollutant: 'NO2' | 'PM10') => request<AqGrid>('GET', `/mobility/air-quality/grid${qs({ pollutant })}`),
+  aqZones: (pollutant: 'NO2' | 'PM10') => request<AqZoneCollection>('GET', `/mobility/air-quality/zones${qs({ pollutant })}`),
   pois: () => request<FeatureCollection<Poi>>('GET', `/mobility/pois${qs({ lang })}`),
   routePois: (planId: string, altIndex: number) =>
     request<RoutePoi[]>('GET', `/mobility/routes/plans/${planId}/alternatives/${altIndex}/pois${qs({ lang })}`),

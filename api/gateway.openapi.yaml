@@ -267,6 +267,15 @@ paths:
         - { name: lang, in: query, schema: { type: string, enum: [es, eu, en] } }
       responses:
         '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/air-quality/zones:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Zones by nearest station (Voronoi) with their NO2 / PM10 level — see mobility-service `GET /air-quality/zones`
+      security: []
+      parameters:
+        - { name: pollutant, in: query, schema: { type: string, enum: [NO2, PM10] } }
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
   /api/mobility/air-quality/route-alerts:
     post:
       tags: [Mobility (→ mobility-service)]

@@ -239,3 +239,22 @@ export interface RouteAlert {
   reasons: ('exposure_above_who' | 'station_poor_nearby')[];
   stations: string[];
 }
+
+// ---------------------------------------------------------------- Voronoi zones
+export interface AqZoneProps {
+  stationId: string;
+  name: string;
+  pollutant: 'NO2' | 'PM10';
+  value: number | null;
+  level: AqLevel;
+  measuredAt: string | null;
+  areaKm2: number;
+  source: string | null;
+}
+export interface AqZoneCollection {
+  type: 'FeatureCollection';
+  pollutant: 'NO2' | 'PM10';
+  referenceHour: string | null;
+  maxRadiusM: number;
+  features: { type: 'Feature'; geometry: { type: 'Polygon'; coordinates: number[][][] }; properties: AqZoneProps }[];
+}
