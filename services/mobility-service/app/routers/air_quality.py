@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends, Query
 from .. import repo
 from ..db import connect
 from ..errors import AppError
-from ..routing.exposure import eaqi_level, level_rank
-from ..schemas import AqMeasurement, AqStationCollection, AqSummary, Pollutant
+from ..config import get_settings
+from ..routing.exposure import eaqi_level, idw_grid, level_rank, pollutant_level
+from ..schemas import AqGrid, AqMeasurement, AqStationCollection, AqSummary, Pollutant
 from .common import GeoJSONResponse, bbox_param
 
 router = APIRouter(prefix="/air-quality", tags=["Air quality"])
@@ -75,4 +76,25 @@ def summary():
             "level": eaqi_level(worst["no2"], worst["pm10"]),
         },
         "source": rows[0]["source"],
+    }
+
+
+@router.get("/grid", response_model=AqGrid, summary="Estimated pollution surface (IDW grid) for the map layer")
+def grid(
+    pollutant: str = Query(default="NO2", pattern="^(NO2|PM10)$"),
+    cell: int = Query(default=400, ge=200, le=1000, description="Cell size in metres"),
+):
+    s = get_settings()
+    with connect() as conn:
+        stations, ref = repo.aq_readings_for_scoring(conn, s.aq_max_age_hours)
+    cells, lat_step, lon_step = idw_grid(stations, pollutant, s.service_area, cell)
+    used = sum(1 for st in stations if (st.no2 if pollutant == "NO2" else st.pm10) is not None)
+    return {
+        "pollutant": pollutant,
+        "reference_hour": ref,
+        "cell_size_m": cell,
+        "lat_step": lat_step,
+        "lon_step": lon_step,
+        "stations_used": used,
+        "cells": [{"lat": c.lat, "lon": c.lon, "value": c.value, "level": pollutant_level(pollutant, c.value)} for c in cells],
     }

@@ -24,8 +24,8 @@ docker compose ps                # db, mobility-service, user-service, gateway, 
 bash scripts/demo.sh
 ```
 
-Ejecuta 17 pasos (25 comprobaciones) contra el Gateway e imprime para cada uno la
-explicación y el punto del enunciado. Debe terminar con `25 correctos · 0 fallidos`.
+Ejecuta 20 pasos (28 comprobaciones) contra el Gateway e imprime para cada uno la
+explicación y el punto del enunciado. Debe terminar con `28 correctos · 0 fallidos`.
 
 | Paso | Qué demuestra | Enunciado |
 |---|---|---|
@@ -42,6 +42,9 @@ explicación y el punto del enunciado. Debe terminar con `25 correctos · 0 fall
 | 14 | **Orquestación** `/api/dashboard` (5 llamadas en paralelo) | §3 *Gateway that orchestrates* |
 | 15 | `/internal` bloqueado (incluso ofuscado) | §3 |
 | 16–17 | Exportar y borrar datos | §7 RGPD |
+| 18 | Puntos de interés de **Wikidata** vía SPARQL | §4 DBpedia/Wikidata · §5 Web de Datos |
+| 19 | POIs a lo largo de la ruta (cruce espacial PostGIS) | §5 integración con datos propios |
+| 20 | Superficie estimada de NO₂ (IDW, rejilla 400 m) | Core 1 · análisis de datos |
 
 ## 2. Pruebas en el navegador (SPA)
 
@@ -69,7 +72,14 @@ Abre el puerto **5173** (Codespaces: pestaña *Ports*).
    recientes, rutas guardadas (*Show on map*, *Log trip*, *Rename*, *Delete*).
 6. **Privacidad** — *Download my data* descarga el JSON; desactiva el histórico y prueba
    *I did this trip*: aparece el error 403 explicado. *Delete my account* lo borra todo.
-7. **Asistente (opcional)** — panel *Assistant* del mapa. Sin `OPENAI_API_KEY` responde que
+7. **Web de Datos y análisis** — en *Live layers* activa **Points of interest (Wikidata)**:
+   puntos morados con foto, descripción y enlaces a Wikipedia/Wikidata. Planifica una ruta: bajo
+   las tarjetas aparece **"Along this route"** con los POIs numerados en orden de paso (clic →
+   centra el mapa). Pulsa una estación de calidad del aire: el popup dibuja las **últimas 48 h**
+   de NO₂ y PM10. En **Estimated pollution** elige *NO₂ surface*: celdas de 400 m coloreadas
+   con el índice europeo, solo cerca de las estaciones (no se extrapola).
+   → §4 *DBpedia/Wikidata* · §5 *Web of Data* · Core 1.
+8. **Asistente (opcional)** — panel *Assistant* del mapa. Sin `OPENAI_API_KEY` responde que
    no está configurado (503 controlado). Con clave: "ruta en bici limpia de Moyúa a San
    Mamés" → el LLM llama a la herramienta `plan_route` y la ruta se dibuja en el mapa.
    → Funcionalidad opcional · §4 *third-party LLM API*.
@@ -122,7 +132,8 @@ for i in $(seq 1 21); do curl -s -o /dev/null -w "%{http_code} " -X POST localho
 | OpenAPI 3.x | `api/*.openapi.yaml` + `/api/docs` | apartado 3 |
 | Datos externos (open data) | `app/ingestion/gbfs.py`, `euskadi_aq.py` | demo pasos 3–4 · prueba 4b |
 | API REST externa | `app/routing/ors_client.py` | demo pasos 5–6 |
-| LLM de terceros (opcional) | `app/routers/assistant.py` (function calling) | apartado 2.7 |
+| Web de Datos (Wikidata, SPARQL) | `app/ingestion/wikidata.py`, `app/routers/pois.py` | demo 18–19 · apartado 2.7 |
+| LLM de terceros (opcional) | `app/routers/assistant.py` (function calling) | apartado 2.8 |
 | Autenticación JWT / endpoints protegidos | `gateway/src/middleware/core.ts`, `authService.ts` | demo pasos 8–10 |
 | Despliegue real | `docker-compose.prod.yml`, `infra/caddy/`, `.github/workflows/ci.yml` | README |
 | RGPD | `consentHistory`, `/users/me/export`, `DELETE /users/me` | demo 16–17 · apartado 2.6 |

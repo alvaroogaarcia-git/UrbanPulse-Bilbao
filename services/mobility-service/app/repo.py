@@ -266,6 +266,44 @@ def get_alternative(conn: Connection, plan_id: UUID, alt_index: int) -> dict | N
             "origin": plan["origin"], "destination": plan["destination"]}
 
 
+# -------------------------------------------------------- points of interest
+_POI_COLS = """p.poi_id, p.name, p.description, p.category, p.image_url, p.wikipedia_url, p.source,
+               ST_X(p.geom) AS lon, ST_Y(p.geom) AS lat"""
+
+
+def pois(conn: Connection, bbox=None, category: str | None = None) -> list[dict]:
+    clause, params = _bbox_clause(bbox, "p")
+    sql = f"""
+        SELECT {_POI_COLS} FROM poi p
+        WHERE (CAST(:cat AS text) IS NULL OR p.category = :cat) {clause}
+        ORDER BY p.name
+    """
+    return [dict(r._mapping) for r in conn.execute(text(sql), {"cat": category, **params})]
+
+
+def pois_along_route(conn: Connection, plan_id: UUID, alt_index: int, radius_m: float, limit: int) -> list[dict] | None:
+    """POIs within radius_m of the alternative's line, ordered by position along the route.
+    Returns None if the plan/alternative does not exist or expired."""
+    exists = conn.execute(text("""
+        SELECT 1 FROM route_alternative a JOIN route_plan pl USING (plan_id)
+        WHERE a.plan_id = :id AND a.alt_index = :idx AND pl.expires_at > now()
+    """), {"id": plan_id, "idx": alt_index}).first()
+    if exists is None:
+        return None
+    sql = f"""
+        SELECT {_POI_COLS},
+               round(ST_Distance(p.geom::geography, a.geom::geography)) AS distance_m,
+               ST_LineLocatePoint(a.geom, p.geom) AS position
+        FROM route_alternative a
+        JOIN poi p ON ST_DWithin(p.geom::geography, a.geom::geography, :radius)
+        WHERE a.plan_id = :id AND a.alt_index = :idx
+        ORDER BY position
+        LIMIT :lim
+    """
+    rows = conn.execute(text(sql), {"id": plan_id, "idx": alt_index, "radius": radius_m, "lim": limit})
+    return [{**dict(r._mapping), "distance_m": int(r.distance_m), "position": round(float(r.position), 3)} for r in rows]
+
+
 # --------------------------------------------------------------- health
 def last_success(conn: Connection, source: str) -> tuple[datetime | None, str | None]:
     ok = conn.execute(text("""

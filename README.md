@@ -1,8 +1,9 @@
 # UrbanPulse Bilbao
 
 Health-aware sustainable mobility platform for Bilbao: live **Bilbaobizi** availability,
-hourly **air quality** (NO₂ / PM10) and up to three route alternatives scored by
-**pollution exposure, time, climb and CO₂ saved**. Microservices behind a Node.js API Gateway.
+hourly **air quality** (NO₂ / PM10) with 48 h history and an estimated pollution surface,
+**points of interest from Wikidata** (SPARQL, Web of Data) and up to three route alternatives
+scored by **pollution exposure, time, climb and CO₂ saved**, listing what you pass on the way. Microservices behind a Node.js API Gateway.
 
 ## Run in GitHub Codespaces (zero setup)
 
@@ -15,7 +16,7 @@ automatically (first time ≈ 3–5 min; a 4-core machine is faster). When it fi
 - **8080 — API Gateway + Swagger** → add `/api/docs` to the URL
 
 Restart at any time with `bash scripts/start.sh` (add `--logs` to follow logs).
-Guided end-to-end test of the whole API: `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
+Guided end-to-end test of the whole API (20 steps, 28 checks): `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
 Optional: put `ORS_API_KEY` (real street routing) and `OPENAI_API_KEY` (assistant) in `.env`,
 then run `docker compose up -d` again.
 
@@ -105,6 +106,7 @@ Diagrams: `docs/diagrams/*.mmd` (Mermaid source) + `*.png`.
 | OpenRouteService | directions, elevation, geocoding | free API key; OSM data ODbL | OSRM street routing → geometric fallback; offline gazetteer |
 | OSRM · routing.openstreetmap.de (FOSSGIS) | keyless bike/foot street routing with alternatives (no elevation) | OSM data ODbL, fair use | geometric fallback |
 | Base map tiles (OpenStreetMap data): Esri Streets · CyclOSM · OSM-HOT · OSM | base map in the browser, switchable in the map's layer control (choice remembered); `VITE_TILE_URL` adds a custom one | ODbL + provider attribution | switch provider in the layer control (public tile services change access rules: OSM blocks app domains, CARTO now needs a key) |
+| Wikidata SPARQL endpoint (`query.wikidata.org`) | points of interest in Bilbao (`wdt:P131* wd:Q8692`): museums, monuments, theatres, churches, bridges, parks, squares, stadiums; image (Commons) and Wikipedia link; refreshed daily | CC0 (images: per-file Commons licence) | 8 demo POIs if never reachable |
 | OpenAI (optional) | assistant (function calling) | paid API | endpoint returns 503 |
 
 The air-quality adapter is isolated in `services/mobility-service/app/ingestion/`
@@ -116,6 +118,19 @@ Demo data is flagged with `source: "mock"` in the API and "demo data" in the UI.
 
 Routing chain: **OpenRouteService** (with `ORS_API_KEY`: streets + elevation) →
 **OSRM** (keyless: streets, no climb) → **geometric fallback** (offline; dashed on the map).
+
+## Web of Data & analytics (mobility-service)
+
+- **Wikidata POIs:** `GET /api/mobility/pois` (GeoJSON) and
+  `GET /api/mobility/routes/plans/{planId}/alternatives/{i}/pois` — POIs within 150 m of a route
+  (`ST_DWithin`), ordered from start to end (`ST_LineLocatePoint`). Shown as a map layer and as
+  "Along this route" in the route card.
+- **Air-quality history:** each station popup draws the last 48 h of NO₂ / PM10
+  (`GET /api/mobility/air-quality/stations/{id}/measurements`).
+- **Estimated pollution surface:** `GET /api/mobility/air-quality/grid?pollutant=NO2|PM10` —
+  IDW on 400 m cells from stations with data ≤ 3 h old; cells > 3 km from any station are omitted.
+- New tables are added at start-up with `CREATE TABLE IF NOT EXISTS` (`app/schema.py`), so an
+  existing database does not need to be reset.
 
 ## Scoring (mobility-service)
 

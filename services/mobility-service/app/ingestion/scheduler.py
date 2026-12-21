@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from ..config import get_settings
 from ..db import transaction
-from . import euskadi_aq, gbfs
+from . import euskadi_aq, gbfs, wikidata
 from .parsers import LOCAL_TZ
 
 log = logging.getLogger("ingestion.scheduler")
@@ -30,5 +30,7 @@ def build_scheduler() -> BackgroundScheduler:
     # Hourly data: run at start-up and every hour at HH:15 (publication delay)
     sched.add_job(euskadi_aq.run, "date", run_date=now + timedelta(seconds=3), id="aq-initial")
     sched.add_job(euskadi_aq.run, "cron", minute=15, id="aq-hourly")
+    sched.add_job(wikidata.run, "interval", hours=s.poi_refresh_hours, id="wikidata",
+                  next_run_time=now + timedelta(seconds=10))
     sched.add_job(cleanup, "interval", hours=1, id="cleanup", next_run_time=now + timedelta(minutes=5))
     return sched

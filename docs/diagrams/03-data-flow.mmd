@@ -5,7 +5,8 @@ flowchart TB
     subgraph SRC["External sources"]
         GBFS["Bilbaobizi GBFS v3.0<br/>station_information · station_status"]
         AQ["Open Data Euskadi<br/>Air-quality API (hourly)"]
-        ORS["OpenRouteService<br/>directions + elevation"]
+        ORS["OpenRouteService / OSRM<br/>street routes"]
+        WD["Wikidata SPARQL<br/>points of interest"]
     end
 
     subgraph PY["Mobility Service — Python / FastAPI"]
@@ -27,7 +28,8 @@ flowchart TB
 
     GBFS -- "JSON every 60 s (honours ttl)" --> ING
     AQ -- "JSON hourly (HH:15)" --> ING
-    ING -- "UPSERT stations<br/>INSERT status / measurements" --> MDB
+    WD -- "SPARQL JSON daily" --> ING
+    ING -- "UPSERT stations · POIs<br/>INSERT status / measurements" --> MDB
 
     WEB -- "1 · POST /api/mobility/routes/plans" --> GW
     GW -- "1 · proxy" --> PLAN
@@ -55,7 +57,7 @@ flowchart TB
     classDef node fill:#FFF4E0,stroke:#D98E04,color:#3D2A00
     classDef db fill:#F3EEFB,stroke:#6B4FA3,color:#2A1A4A
     classDef client fill:#E8F1FB,stroke:#2F6DB5,color:#0B2545
-    class GBFS,AQ,ORS ext
+    class GBFS,AQ,ORS,WD ext
     class ING,PLAN,QRY,INT py
     class GW,US node
     class MDB,UDB db

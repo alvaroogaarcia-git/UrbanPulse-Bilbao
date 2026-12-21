@@ -7,6 +7,7 @@
   1.0 means "at the guideline". With equally spaced samples and constant
   speed, the simple mean over samples is the time-weighted mean.
 """
+import math
 from dataclasses import dataclass
 
 from ..geo import haversine_m
@@ -113,3 +114,53 @@ def eaqi_level(no2: float | None, pm10: float | None) -> str:
 
 def level_rank(level: str) -> int:
     return _LEVEL_ORDER.index(level) if level in _LEVEL_ORDER else -1
+
+
+def pollutant_level(pollutant: str, value: float | None) -> str:
+    """EAQI level for a single pollutant (NO2 or PM10)."""
+    if value is None or pollutant not in _EAQI_BANDS:
+        return "unknown"
+    return _band(pollutant, value)
+
+
+@dataclass(frozen=True)
+class GridCell:
+    lat: float
+    lon: float
+    value: float
+
+
+def idw_grid(
+    stations: list[StationReading],
+    pollutant: str,
+    bbox: tuple[float, float, float, float],
+    cell_m: float,
+    max_station_dist_m: float = 3000.0,
+) -> tuple[list[GridCell], float, float]:
+    """Estimate a pollutant on a regular grid by IDW.
+
+    Cells farther than `max_station_dist_m` from every station are left out: an
+    estimate there would be an extrapolation the network cannot support.
+    Returns (cells, lat_step, lon_step) with cell centres in WGS84.
+    """
+    pts = [(s.lon, s.lat, s.no2 if pollutant == "NO2" else s.pm10) for s in stations]
+    pts = [(lon, lat, v) for lon, lat, v in pts if v is not None]
+    min_lon, min_lat, max_lon, max_lat = bbox
+    lat_mid = (min_lat + max_lat) / 2
+    lat_step = cell_m / 110_540.0
+    lon_step = cell_m / (111_320.0 * math.cos(math.radians(lat_mid)))
+    cells: list[GridCell] = []
+    if not pts:
+        return cells, lat_step, lon_step
+    lat = min_lat + lat_step / 2
+    while lat < max_lat:
+        lon = min_lon + lon_step / 2
+        while lon < max_lon:
+            nearest = min(haversine_m(lon, lat, p[0], p[1]) for p in pts)
+            if nearest <= max_station_dist_m:
+                v = idw(lon, lat, pts, max_dist_m=15_000.0)
+                if v is not None:
+                    cells.append(GridCell(round(lat, 6), round(lon, 6), round(v, 1)))
+            lon += lon_step
+        lat += lat_step
+    return cells, lat_step, lon_step

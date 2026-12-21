@@ -25,6 +25,12 @@ class Settings(BaseSettings):
 
     http_timeout_s: float = 10.0
 
+    # --- Web of Data: points of interest from Wikidata ---
+    wikidata_enabled: bool = True
+    wikidata_sparql_url: str = "https://query.wikidata.org/sparql"
+    wikidata_city_qid: str = "Q8692"  # Bilbao
+    poi_refresh_hours: int = 24
+
     # --- Routing ---
     ors_api_key: str = ""
     ors_base_url: str = "https://api.openrouteservice.org"

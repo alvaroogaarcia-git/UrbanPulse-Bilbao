@@ -21,7 +21,7 @@ flowchart LR
     %% ---------- DATA ----------
     subgraph DATA["PostgreSQL 16 instance — database-per-service"]
         UDB[("<b>users_db</b><br/>owner: User Core Service<br/>users · saved_route · trip")]
-        MDB[("<b>mobility_db</b> + PostGIS<br/>owner: Mobility Service<br/>stations · measurements · route plans")]
+        MDB[("<b>mobility_db</b> + PostGIS<br/>owner: Mobility Service<br/>stations · measurements · POIs · route plans")]
     end
 
     %% ---------- EXTERNAL ----------
@@ -30,6 +30,7 @@ flowchart LR
         AQ["Open Data Euskadi<br/>Air-quality REST API (hourly)"]
         ORS["OpenRouteService<br/>directions · elevation · geocoding"]
         TILES["Base map tiles (OSM data)<br/>Esri · CyclOSM · OSM-HOT"]
+        WD["Wikidata SPARQL endpoint<br/>points of interest (Web of Data)"]
         LLM["OpenAI API<br/>function calling<br/><i>(optional)</i>"]
     end
 
@@ -47,6 +48,7 @@ flowchart LR
     MS -- "poll 60 s · JSON" --> GBFS
     MS -- "poll hourly · JSON" --> AQ
     MS -- "on demand · GeoJSON" --> ORS
+    MS -- "daily · SPARQL → JSON" --> WD
     MS -. "on demand · JSON (optional)" .-> LLM
 
     classDef client fill:#E8F1FB,stroke:#2F6DB5,color:#0B2545
@@ -59,5 +61,5 @@ flowchart LR
     class GW gw
     class US,MS svc
     class UDB,MDB db
-    class GBFS,AQ,ORS,TILES ext
+    class GBFS,AQ,ORS,TILES,WD ext
     class LLM opt

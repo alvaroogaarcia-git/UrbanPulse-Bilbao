@@ -84,6 +84,20 @@ CREATE TABLE route_alternative (
 );
 CREATE INDEX route_alternative_geom_gix ON route_alternative USING GIST (geom);
 
+-- ---------- Points of interest (Wikidata, Web of Data) ----------
+CREATE TABLE IF NOT EXISTS poi (
+    poi_id         varchar(64)  PRIMARY KEY,           -- Wikidata QID (e.g. Q...) or demo:<slug>
+    name           varchar(300) NOT NULL,
+    description    text,
+    category       varchar(20)  NOT NULL,              -- museum|monument|culture|religious|bridge|park|square|sport|attraction
+    geom           geometry(Point, 4326) NOT NULL,
+    image_url      text,
+    wikipedia_url  text,
+    source         varchar(10)  NOT NULL DEFAULT 'wikidata',   -- wikidata | demo
+    updated_at     timestamptz  NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS poi_geom_gix ON poi USING GIST (geom);
+
 -- ---------- Ingestion log ----------
 CREATE TABLE ingestion_run (
     id           bigserial   PRIMARY KEY,

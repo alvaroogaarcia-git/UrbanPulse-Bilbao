@@ -226,6 +226,35 @@ expect 204 "cuenta eliminada"
 req GET /dashboard "" "$TOKEN"
 expect 401 "el token ya no sirve: la cuenta no existe (USER_NOT_FOUND)"
 
+# ============================================================ WEB DE DATOS
+step 18 "Puntos de interés desde Wikidata (SPARQL)" "§4 DBpedia/Wikidata · §5 Web de Datos" \
+"Un job diario consulta el endpoint SPARQL de Wikidata: elementos situados en Bilbao
+(wdt:P131* wd:Q8692) con coordenadas (P625) y tipo museo, monumento, teatro, iglesia, puente,
+parque, plaza, estadio… Se guardan en PostGIS con foto (Commons) y enlace a Wikipedia."
+req GET /mobility/pois
+expect 200 "FeatureCollection de puntos de interés"
+py 'f=d["features"]; cats={}
+for x in f: cats[x["properties"]["category"]]=cats.get(x["properties"]["category"],0)+1
+print("  ", len(f), "POIs · origen:", sorted({x["properties"]["source"] for x in f}), "· por categoría:", cats)
+for x in f[:3]: print("   -", x["properties"]["name"], "(" + x["properties"]["category"] + ")", x["properties"].get("wikidataUrl") or "")'
+
+step 19 "Qué hay a lo largo de la ruta" "§5 integración de datos externos con datos propios (PostGIS)" \
+"Cruce espacial entre la ruta planificada (LineString) y los POIs de Wikidata: ST_DWithin a
+150 m y ST_LineLocatePoint para ordenarlos del origen al destino."
+req GET "/mobility/routes/plans/$PLAN_ID/alternatives/${REC:-0}/pois"
+expect 200 "POIs a menos de 150 m de la ruta recomendada"
+py 'print("  ", len(d), "puntos en la ruta")
+for p in d[:5]: print("   ", round(p["position"]*100), "% del trayecto ·", p["name"], "·", p["distanceM"], "m")'
+
+step 20 "Superficie estimada de contaminación" "Core 1 · análisis de datos (IDW sobre la red de estaciones)" \
+"Interpola NO₂ en una rejilla de 400 m a partir de las estaciones con datos de las últimas 3 h.
+Las celdas a más de 3 km de cualquier estación se omiten: no se extrapola donde la red no mide."
+req GET "/mobility/air-quality/grid?pollutant=NO2"
+expect 200 "rejilla de NO₂"
+py 'lv={}
+for c in d["cells"]: lv[c["level"]]=lv.get(c["level"],0)+1
+print("  ", len(d["cells"]), "celdas de", d["cellSizeM"], "m ·", d["stationsUsed"], "estaciones · niveles:", lv)'
+
 # ============================================================ RESUMEN
 echo
 echo "${B}━━━ Resultado: ${G}$PASS correctos${N}${B} · $( [ $FAIL -gt 0 ] && echo "${R}$FAIL fallidos${N}" || echo "0 fallidos" )${N}"

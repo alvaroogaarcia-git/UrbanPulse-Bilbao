@@ -3,7 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import type { TravelMode } from '../api/types';
 import { addBasemaps } from '../components/basemaps';
 import { createChatPanel, chatHtml } from '../components/chatPanel';
-import { createDataLayers, LEVEL_COLOR } from '../components/layers';
+import { createDataLayers, LEVEL_COLOR, type PollutionMode } from '../components/layers';
 import { createRoutePanel, routeFormHtml } from '../components/routePanel';
 import { LEVEL_LABEL, qs } from '../format';
 import { store } from '../state/store';
@@ -17,7 +17,16 @@ export function createMapView(root: HTMLElement) {
       <section class="card layers">
         <h2>Live layers</h2>
         <label class="toggle"><input type="checkbox" id="layer-bikes" checked /> Bilbaobizi stations</label>
-        <label class="toggle"><input type="checkbox" id="layer-aq" checked /> Air quality (NO₂ / PM10)</label>
+        <label class="toggle"><input type="checkbox" id="layer-aq" checked /> Air-quality stations (NO₂ / PM10)</label>
+        <label class="toggle"><input type="checkbox" id="layer-pois" /> Points of interest (Wikidata)</label>
+        <label class="field compact">
+          <span>Estimated pollution</span>
+          <select id="layer-pollution">
+            <option value="off">Off</option>
+            <option value="NO2">NO₂ surface</option>
+            <option value="PM10">PM10 surface</option>
+          </select>
+        </label>
         <ul class="status" id="layer-status"></ul>
         <ul class="legend" aria-label="Air quality legend">
           ${(['good', 'fair', 'moderate', 'poor', 'very_poor'] as const)
@@ -34,6 +43,9 @@ export function createMapView(root: HTMLElement) {
 
   const layers = createDataLayers(map, qs<HTMLElement>(root, '#layer-status'));
   const routePanel = createRoutePanel(root, map);
+  qs<HTMLSelectElement>(root, '#layer-pollution').addEventListener('change', (e) => {
+    void layers.setPollution((e.target as HTMLSelectElement).value as PollutionMode);
+  });
   createChatPanel(root, {
     onPlan: (plan) => routePanel.showPlan(plan),
     currentMode: () => (root.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value ?? 'walking') as TravelMode,
@@ -46,6 +58,7 @@ export function createMapView(root: HTMLElement) {
     });
   toggle('#layer-bikes', layers.bikes);
   toggle('#layer-aq', layers.aq);
+  toggle('#layer-pois', layers.pois);
 
   void layers.refreshAll();
 

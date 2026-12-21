@@ -50,7 +50,7 @@ erDiagram
         varchar destination_label
         travel_mode mode
         route_priority priority "fastest|cleanest|balanced"
-        varchar routing_source "ors|fallback"
+        varchar routing_source "ors|osrm|fallback"
         timestamptz aq_reference_hour "AQ data used for scoring"
         timestamptz created_at
         timestamptz expires_at "TTL 24 h"
@@ -72,9 +72,20 @@ erDiagram
         boolean recommended
     }
 
+    POI {
+        varchar poi_id PK "Wikidata QID"
+        varchar name
+        text description
+        varchar category "museum|monument|park…"
+        geometry geom "Point, SRID 4326"
+        text image_url "Wikimedia Commons"
+        text wikipedia_url
+        varchar source "wikidata|demo"
+    }
+
     INGESTION_RUN {
         bigint id PK
-        varchar source "gbfs|euskadi_aq"
+        varchar source "gbfs|euskadi_aq|wikidata"
         timestamptz started_at
         timestamptz finished_at
         varchar status "running|ok|fallback|error"

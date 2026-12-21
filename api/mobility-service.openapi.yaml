@@ -23,6 +23,8 @@ tags:
   - name: Air quality
   - name: Routes
   - name: Geocoding
+  - name: Points of interest
+    description: Web of Data — Wikidata via SPARQL
   - name: Internal
   - name: Assistant
     description: Optional (LLM function calling)
@@ -113,6 +115,80 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AqSummary' }
+
+  /air-quality/grid:
+    get:
+      tags: [Air quality]
+      summary: Estimated pollution surface for the map layer (IDW grid)
+      description: |
+        Inverse-distance-weighted estimate of NO₂ or PM10 on a regular grid over the
+        service area, from stations with data ≤ 3 h old. Cells farther than 3 km from
+        every station are omitted (no extrapolation).
+      operationId: aqGrid
+      parameters:
+        - name: pollutant
+          in: query
+          schema: { type: string, enum: [NO2, PM10], default: NO2 }
+        - name: cell
+          in: query
+          description: Cell size in metres
+          schema: { type: integer, minimum: 200, maximum: 1000, default: 400 }
+      responses:
+        '200':
+          description: Grid cells with value and EAQI level
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AqGrid' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /pois:
+    get:
+      tags: [Points of interest]
+      summary: Points of interest from Wikidata (GeoJSON)
+      description: |
+        Museums, monuments, theatres, churches, bridges, parks, squares, stadiums and
+        attractions located in Bilbao (wdt:P131* wd:Q8692), ingested daily from the
+        Wikidata SPARQL endpoint. Demo set if Wikidata was never reachable.
+      operationId: listPois
+      parameters:
+        - $ref: '#/components/parameters/Bbox'
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/PoiCategory' }
+      responses:
+        '200':
+          description: GeoJSON FeatureCollection of points of interest
+          content:
+            application/geo+json:
+              schema: { $ref: '#/components/schemas/PoiCollection' }
+
+  /routes/plans/{planId}/alternatives/{altIndex}/pois:
+    get:
+      tags: [Routes, Points of interest]
+      summary: Points of interest along a planned route, in route order
+      operationId: listRoutePois
+      parameters:
+        - $ref: '#/components/parameters/PlanId'
+        - name: altIndex
+          in: path
+          required: true
+          schema: { type: integer, minimum: 0, maximum: 2 }
+        - name: radius
+          in: query
+          description: Maximum distance to the route line (m)
+          schema: { type: integer, minimum: 25, maximum: 500, default: 150 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
+      responses:
+        '200':
+          description: POIs near the route, ordered from start to end
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RoutePoi' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /routes/plans:
     post:
@@ -446,6 +522,66 @@ components:
             level: { type: string }
         source: { type: string, enum: [euskadi, mock] }
 
+    AqGridCell:
+      type: object
+      properties:
+        lat: { type: number }
+        lon: { type: number }
+        value: { type: number, description: µg/m³ }
+        level: { type: string, enum: [good, fair, moderate, poor, very_poor, unknown] }
+    AqGrid:
+      type: object
+      properties:
+        pollutant: { type: string, enum: [NO2, PM10] }
+        referenceHour: { type: string, format: date-time, nullable: true }
+        cellSizeM: { type: integer }
+        latStep: { type: number }
+        lonStep: { type: number }
+        stationsUsed: { type: integer }
+        method: { type: string }
+        cells:
+          type: array
+          items: { $ref: '#/components/schemas/AqGridCell' }
+
+    PoiCategory:
+      type: string
+      enum: [museum, monument, culture, religious, bridge, park, square, sport, attraction]
+    PoiProperties:
+      type: object
+      properties:
+        poiId: { type: string, description: Wikidata QID (or demo:<slug>) }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        category: { $ref: '#/components/schemas/PoiCategory' }
+        imageUrl: { type: string, nullable: true, description: Wikimedia Commons thumbnail }
+        wikipediaUrl: { type: string, nullable: true }
+        wikidataUrl: { type: string, nullable: true }
+        source: { type: string, enum: [wikidata, demo] }
+    PoiFeature:
+      type: object
+      required: [type, geometry, properties]
+      properties:
+        type: { type: string, enum: [Feature] }
+        geometry: { $ref: '#/components/schemas/PointGeometry' }
+        properties: { $ref: '#/components/schemas/PoiProperties' }
+    PoiCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type: { type: string, enum: [FeatureCollection] }
+        features:
+          type: array
+          items: { $ref: '#/components/schemas/PoiFeature' }
+    RoutePoi:
+      allOf:
+        - $ref: '#/components/schemas/PoiProperties'
+        - type: object
+          properties:
+            lat: { type: number }
+            lon: { type: number }
+            distanceM: { type: integer, description: Distance to the route line }
+            position: { type: number, description: 0 = route start, 1 = route end }
+
     RoutePlanRequest:
       type: object
       required: [origin, destination, mode]
@@ -560,5 +696,6 @@ components:
         gbfsLastSuccess: { type: string, format: date-time, nullable: true }
         aqLastSuccess: { type: string, format: date-time, nullable: true }
         aqLastStatus: { type: string, enum: [ok, fallback, error], nullable: true }
+        wikidataLastSuccess: { type: string, format: date-time, nullable: true }
         routing: { type: string, enum: [ors, osrm, fallback] }
         assistantEnabled: { type: boolean }

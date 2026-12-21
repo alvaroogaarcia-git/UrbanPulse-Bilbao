@@ -1,6 +1,8 @@
 /** Typed fetch wrapper for the API Gateway (async/await, JWT, error mapping). */
 import { store } from '../state/store';
 import type {
+  AqGrid,
+  AqMeasurement,
   AqStation,
   AuthResponse,
   BikeStation,
@@ -10,7 +12,9 @@ import type {
   FeatureCollection,
   Page,
   Place,
+  Poi,
   Priority,
+  RoutePoi,
   RoutePlan,
   SavedRoute,
   TravelMode,
@@ -100,6 +104,12 @@ export const api = {
   // mobility (public)
   bikeStations: () => request<FeatureCollection<BikeStation>>('GET', '/mobility/bike-stations'),
   aqStations: () => request<FeatureCollection<AqStation>>('GET', '/mobility/air-quality/stations'),
+  aqHistory: (stationId: string) =>
+    request<AqMeasurement[]>('GET', `/mobility/air-quality/stations/${encodeURIComponent(stationId)}/measurements`),
+  aqGrid: (pollutant: 'NO2' | 'PM10') => request<AqGrid>('GET', `/mobility/air-quality/grid${qs({ pollutant })}`),
+  pois: () => request<FeatureCollection<Poi>>('GET', '/mobility/pois'),
+  routePois: (planId: string, altIndex: number) =>
+    request<RoutePoi[]>('GET', `/mobility/routes/plans/${planId}/alternatives/${altIndex}/pois`),
   geocode: (q: string) => request<Place[]>('GET', `/mobility/geocode${qs({ q })}`),
   planRoute: (origin: LatLon, destination: LatLon, mode: TravelMode, priority: Priority) =>
     request<RoutePlan>('POST', '/mobility/routes/plans', { origin, destination, mode, priority }),

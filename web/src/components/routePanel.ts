@@ -1,9 +1,10 @@
 /** Route planner form, result cards and route drawing. */
 import * as L from 'leaflet';
 import { ApiError, api } from '../api/client';
-import type { LatLon, Place, Priority, RoutePlan, SavedRoute, TravelMode } from '../api/types';
+import type { LatLon, Place, Priority, RoutePlan, RoutePoi, SavedRoute, TravelMode } from '../api/types';
 import { store } from '../state/store';
 import { esc, exposureClass, grams, km, minutes, MODE_LABEL, qs, toast } from '../format';
+import { POI_COLOR, POI_LABEL, poiPopup } from './layers';
 
 type Which = 'origin' | 'destination';
 
@@ -64,6 +65,8 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
   const planBtn = qs<HTMLButtonElement>(root, '#plan-btn');
   const routesLayer = L.layerGroup().addTo(map);
   const pinsLayer = L.layerGroup().addTo(map);
+  const routePoiLayer = L.layerGroup().addTo(map);
+  const poiCache = new Map<string, RoutePoi[]>();
 
   const points: Record<Which, LatLon | null> = { origin: null, destination: null };
   const suggestions: Record<Which, Map<string, Place>> = { origin: new Map(), destination: new Map() };
@@ -166,11 +169,53 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
       if (i === index) pl.bringToFront();
     });
     results.querySelectorAll('.route-card').forEach((c, i) => c.classList.toggle('selected', i === index));
+    if (currentPlan) void showRoutePois(currentPlan.planId, index);
+  }
+
+  /** Points of interest (Wikidata) within 150 m of the selected alternative, in route order. */
+  async function showRoutePois(planId: string, index: number) {
+    const box = results.querySelector<HTMLElement>('#route-pois');
+    if (!box) return;
+    const key = `${planId}:${index}`;
+    let list = poiCache.get(key);
+    if (!list) {
+      box.innerHTML = '<p class="hint">Looking for points of interest along the route…</p>';
+      try {
+        list = await api.routePois(planId, index);
+        poiCache.set(key, list);
+      } catch {
+        box.innerHTML = '';
+        return;
+      }
+    }
+    if (currentPlan?.planId !== planId) return; // a newer plan replaced this one
+    routePoiLayer.clearLayers();
+    list.forEach((p, n) =>
+      L.marker([p.lat, p.lon], {
+        icon: L.divIcon({ className: 'poi-pin', html: `<span style="background:${POI_COLOR}">${n + 1}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] }),
+      })
+        .bindPopup(poiPopup(p), { maxWidth: 260 })
+        .addTo(routePoiLayer),
+    );
+    box.innerHTML = list.length
+      ? `<h4>Along this route <small>· Wikidata</small></h4>
+         <ol class="route-pois">${list
+           .map((p, n) => `<li><button type="button" class="poi-chip" data-poi="${n}"><b>${n + 1}</b> ${esc(p.name)} <small>${POI_LABEL[p.category]} · ${p.distanceM} m</small></button></li>`)
+           .join('')}</ol>`
+      : '<p class="hint">No points of interest within 150 m of this route.</p>';
+    box.querySelectorAll<HTMLButtonElement>('.poi-chip').forEach((b) =>
+      b.addEventListener('click', () => {
+        const p = list![Number(b.dataset.poi)];
+        map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16));
+        L.popup({ maxWidth: 260 }).setLatLng([p.lat, p.lon]).setContent(poiPopup(p)).openOn(map);
+      }),
+    );
   }
 
   function showPlan(plan: RoutePlan) {
     currentPlan = plan;
     routesLayer.clearLayers();
+    routePoiLayer.clearLayers();
     setPoint('origin', plan.origin);
     setPoint('destination', plan.destination);
     polylines = plan.alternatives.map((alt, i) =>
@@ -219,6 +264,7 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
           })
           .join('')}
         <p class="hint">Exposure: mean NO₂/PM10 along the route relative to WHO 2021 guidelines (1.0 = at the guideline).</p>
+        <div id="route-pois"></div>
       </div>`;
     const rec = plan.alternatives.findIndex((a) => a.recommended);
     highlight(rec >= 0 ? rec : 0);
@@ -283,6 +329,7 @@ export function createRoutePanel(root: HTMLElement, map: L.Map): RoutePanel {
   function showSavedRoute(r: SavedRoute) {
     currentPlan = null;
     routesLayer.clearLayers();
+    routePoiLayer.clearLayers();
     setPoint('origin', { ...r.origin, label: r.originLabel });
     setPoint('destination', { ...r.destination, label: r.destinationLabel });
     if (r.path) {

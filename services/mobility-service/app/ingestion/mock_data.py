@@ -11,7 +11,7 @@ import hashlib
 import math
 from datetime import datetime, timedelta, timezone
 
-from .parsers import LOCAL_TZ, AqReading, AqStationInfo, BikeStationInfo, BikeStatus
+from .parsers import LOCAL_TZ, AqReading, AqStationInfo, BikeStationInfo, BikeStatus, PoiInfo
 
 MOCK_AQ_STATIONS = [
     AqStationInfo("MOCK-EUROPA", "Europa", "Bilbao", -2.9081, 43.2573, "urban background"),
@@ -76,3 +76,16 @@ def mock_bike_status(now: datetime | None = None) -> list[BikeStatus]:
         bikes = max(0, min(cap, round(cap * base)))
         out.append(BikeStatus(st.station_id, now, bikes, bikes, cap - bikes, True))
     return out
+
+
+# Demo points of interest, only used if Wikidata is unreachable and nothing was ingested yet.
+MOCK_POIS = [
+    PoiInfo("demo:guggenheim", "Museo Guggenheim Bilbao", "Museo de arte contemporáneo", "museum", -2.9340, 43.2687, None, None),
+    PoiInfo("demo:bellas-artes", "Museo de Bellas Artes de Bilbao", "Museo de arte", "museum", -2.9389, 43.2660, None, None),
+    PoiInfo("demo:arriaga", "Teatro Arriaga", "Teatro", "culture", -2.9247, 43.2591, None, None),
+    PoiInfo("demo:catedral", "Catedral de Santiago", "Catedral", "religious", -2.9237, 43.2573, None, None),
+    PoiInfo("demo:dona-casilda", "Parque de Doña Casilda", "Parque urbano", "park", -2.9425, 43.2652, None, None),
+    PoiInfo("demo:zubizuri", "Zubizuri", "Puente peatonal", "bridge", -2.9277, 43.2646, None, None),
+    PoiInfo("demo:san-mames", "Estadio de San Mamés", "Estadio de fútbol", "sport", -2.9496, 43.2642, None, None),
+    PoiInfo("demo:plaza-nueva", "Plaza Nueva", "Plaza porticada", "square", -2.9240, 43.2595, None, None),
+]

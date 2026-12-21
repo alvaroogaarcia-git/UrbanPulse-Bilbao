@@ -189,3 +189,20 @@ input:focus, select:focus, button:focus-visible, .route-card:focus-visible { out
 }
 .toast-error { background: var(--danger); }
 .toast-success { background: var(--brand); }
+
+/* ---------- web of data / history ---------- */
+.field.compact { margin: 0.5rem 0 0.25rem; }
+.poi-popup img { display: block; width: 100%; max-height: 150px; object-fit: cover; border-radius: 8px; margin-bottom: 0.4rem; }
+.poi-popup p { margin: 0.3rem 0; font-size: 0.85rem; }
+.poi-badge { background: #ede9fe; color: #5b21b6; }
+.aq-history { margin-top: 0.5rem; }
+.aq-chart { display: block; }
+.chart-legend { display: flex; gap: 0.6rem; font-size: 0.72rem; color: var(--muted); }
+.chart-legend i { display: inline-block; width: 10px; height: 3px; margin-right: 0.25rem; vertical-align: middle; }
+.chart-empty { font-size: 0.8rem; color: var(--muted); margin: 0.3rem 0 0; }
+#route-pois h4 { margin: 0.75rem 0 0.4rem; font-size: 0.85rem; }
+.route-pois { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.poi-chip { width: 100%; text-align: left; font: inherit; font-size: 0.82rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.5rem; cursor: pointer; }
+.poi-chip:hover { border-color: #7c3aed; }
+.poi-chip b { display: inline-block; min-width: 1.2rem; color: #7c3aed; }
+.poi-pin span { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 700; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 35%); }

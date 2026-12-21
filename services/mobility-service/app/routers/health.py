@@ -24,4 +24,5 @@ def health():
     with connect() as conn:
         body["gbfs_last_success"], _ = repo.last_success(conn, "gbfs")
         body["aq_last_success"], body["aq_last_status"] = repo.last_success(conn, "euskadi_aq")
+        body["wikidata_last_success"], _ = repo.last_success(conn, "wikidata")
     return body

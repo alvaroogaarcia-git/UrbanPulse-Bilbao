@@ -210,6 +210,37 @@ paths:
           schema: { type: string }
       responses:
         '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/air-quality/grid:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Estimated NO₂ / PM10 surface (IDW grid)
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/pois:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Points of interest from Wikidata (GeoJSON)
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/mobility/routes/plans/{planId}/alternatives/{altIndex}/pois:
+    get:
+      tags: [Mobility (→ mobility-service)]
+      summary: Points of interest along a route
+      security: []
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: altIndex
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/mobility/routes/plans:
     post:
       tags: [Mobility (→ mobility-service)]

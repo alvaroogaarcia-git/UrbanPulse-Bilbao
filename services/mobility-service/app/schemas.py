@@ -111,6 +111,57 @@ class AqSummary(CamelModel):
     source: str | None = None
 
 
+class AqGridCell(CamelModel):
+    lat: float
+    lon: float
+    value: float
+    level: AqLevel
+
+
+class AqGrid(CamelModel):
+    pollutant: Literal["NO2", "PM10"]
+    reference_hour: datetime | None = None
+    cell_size_m: int
+    lat_step: float
+    lon_step: float
+    stations_used: int
+    method: str = "IDW (power 2) from stations with data <= 3 h old; cells > 3 km from any station omitted"
+    cells: list[AqGridCell]
+
+
+# --------------------------------------------------------------- POIs
+PoiCategory = Literal["museum", "monument", "culture", "religious", "bridge", "park", "square", "sport", "attraction"]
+
+
+class PoiProperties(CamelModel):
+    poi_id: str
+    name: str
+    description: str | None = None
+    category: PoiCategory
+    image_url: str | None = None
+    wikipedia_url: str | None = None
+    wikidata_url: str | None = None
+    source: Literal["wikidata", "demo"]
+
+
+class PoiFeature(CamelModel):
+    type: Literal["Feature"] = "Feature"
+    geometry: PointGeometry
+    properties: PoiProperties
+
+
+class PoiCollection(CamelModel):
+    type: Literal["FeatureCollection"] = "FeatureCollection"
+    features: list[PoiFeature]
+
+
+class RoutePoi(PoiProperties):
+    lat: float
+    lon: float
+    distance_m: int
+    position: float = Field(description="0 = start of the route, 1 = end")
+
+
 # ---------------------------------------------------------------- Routes
 class RoutePlanRequest(CamelModel):
     origin: LatLon
@@ -192,5 +243,6 @@ class Health(CamelModel):
     gbfs_last_success: datetime | None = None
     aq_last_success: datetime | None = None
     aq_last_status: str | None = None
+    wikidata_last_success: datetime | None = None
     routing: Literal["ors", "osrm", "fallback"]
     assistant_enabled: bool

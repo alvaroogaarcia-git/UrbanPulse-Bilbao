@@ -357,3 +357,99 @@ def build_measurements_url(base: str, path: str, station_id: str, now: datetime,
     for key, value in replacements.items():
         path = path.replace(key, value)
     return base.rstrip("/") + "/" + path.lstrip("/")
+
+
+# ---------------------------------------------------- Wikidata (SPARQL) ----
+@dataclass(frozen=True)
+class PoiInfo:
+    poi_id: str
+    name: str
+    description: str | None
+    category: str
+    lon: float
+    lat: float
+    image_url: str | None
+    wikipedia_url: str | None
+
+
+# Wikidata classes (P31) we ingest → app category. Order = priority when an item has several.
+WIKIDATA_TYPES: dict[str, str] = {
+    "Q33506": "museum",       # museum
+    "Q207694": "museum",      # art museum
+    "Q1007870": "museum",     # art gallery
+    "Q4989906": "monument",   # monument
+    "Q24354": "culture",      # theatre building
+    "Q1060829": "culture",    # concert hall
+    "Q2977": "religious",     # cathedral
+    "Q16970": "religious",    # church building
+    "Q12280": "bridge",       # bridge
+    "Q22698": "park",         # park
+    "Q174782": "square",      # square
+    "Q483110": "sport",       # stadium
+    "Q570116": "attraction",  # tourist attraction
+}
+_CATEGORY_RANK = {c: i for i, c in enumerate(dict.fromkeys(WIKIDATA_TYPES.values()))}
+
+_WKT_POINT = re.compile(r"Point\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)", re.I)
+
+
+def wikidata_sparql_query(city_qid: str, limit: int = 1500) -> str:
+    """SPARQL: items located (transitively) in the city, with coordinates and a known type."""
+    types = " ".join(f"wd:{q}" for q in WIKIDATA_TYPES)
+    return f"""
+SELECT ?item ?itemLabel ?itemDescription ?coord ?image ?article ?type WHERE {{
+  ?item wdt:P131* wd:{city_qid} ;
+        wdt:P625 ?coord ;
+        wdt:P31 ?type .
+  VALUES ?type {{ {types} }}
+  OPTIONAL {{ ?item wdt:P18 ?image }}
+  OPTIONAL {{ ?article schema:about ?item ; schema:isPartOf <https://es.wikipedia.org/> }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "es,eu,en". }}
+}}
+LIMIT {limit}
+""".strip()
+
+
+def _binding(b: dict, key: str) -> str | None:
+    v = b.get(key)
+    return v.get("value") if isinstance(v, dict) else None
+
+
+def commons_thumbnail(url: str | None, width: int = 320) -> str | None:
+    """Special:FilePath URLs accept ?width= to get a thumbnail; force https."""
+    if not url:
+        return None
+    url = url.replace("http://", "https://", 1)
+    return url + ("&" if "?" in url else "?") + f"width={width}"
+
+
+def parse_wikidata_pois(doc: dict) -> list[PoiInfo]:
+    """Parse application/sparql-results+json; one PoiInfo per item (best category, first image)."""
+    best: dict[str, PoiInfo] = {}
+    for b in (doc.get("results") or {}).get("bindings", []):
+        item = _binding(b, "item") or ""
+        qid = item.rsplit("/", 1)[-1]
+        type_qid = (_binding(b, "type") or "").rsplit("/", 1)[-1]
+        category = WIKIDATA_TYPES.get(type_qid)
+        m = _WKT_POINT.search(_binding(b, "coord") or "")
+        name = _binding(b, "itemLabel")
+        if not qid.startswith("Q") or not category or not m or not name or name == qid:
+            continue  # unlabeled items come back with the QID as label
+        poi = PoiInfo(
+            poi_id=qid,
+            name=name,
+            description=_binding(b, "itemDescription"),
+            category=category,
+            lon=float(m.group(1)),
+            lat=float(m.group(2)),
+            image_url=commons_thumbnail(_binding(b, "image")),
+            wikipedia_url=_binding(b, "article"),
+        )
+        prev = best.get(qid)
+        if prev is None or _CATEGORY_RANK[category] < _CATEGORY_RANK[prev.category]:
+            best[qid] = PoiInfo(**{**poi.__dict__,
+                                   "image_url": poi.image_url or (prev.image_url if prev else None),
+                                   "wikipedia_url": poi.wikipedia_url or (prev.wikipedia_url if prev else None)})
+        elif prev.image_url is None and poi.image_url:
+            best[qid] = PoiInfo(**{**prev.__dict__, "image_url": poi.image_url})
+    return list(best.values())

@@ -157,3 +157,41 @@ export interface ChatResponse {
   toolCalls: string[];
   routePlan: RoutePlan | null;
 }
+
+export type PoiCategory = 'museum' | 'monument' | 'culture' | 'religious' | 'bridge' | 'park' | 'square' | 'sport' | 'attraction';
+
+export interface Poi {
+  poiId: string;
+  name: string;
+  description: string | null;
+  category: PoiCategory;
+  imageUrl: string | null;
+  wikipediaUrl: string | null;
+  wikidataUrl: string | null;
+  source: 'wikidata' | 'demo';
+}
+
+export interface RoutePoi extends Poi {
+  lat: number;
+  lon: number;
+  distanceM: number;
+  position: number;
+}
+
+export interface AqMeasurement {
+  measuredAt: string;
+  pollutant: 'NO2' | 'PM10' | 'PM2_5' | 'O3';
+  valueUgm3: number;
+  validated: boolean;
+}
+
+export interface AqGrid {
+  pollutant: 'NO2' | 'PM10';
+  referenceHour: string | null;
+  cellSizeM: number;
+  latStep: number;
+  lonStep: number;
+  stationsUsed: number;
+  method: string;
+  cells: { lat: number; lon: number; value: number; level: AqLevel }[];
+}
