@@ -15,6 +15,15 @@ for i in $(seq 1 60); do
 done
 docker info >/dev/null 2>&1 || { echo "Docker is not available"; exit 1; }
 
+# Codespaces: the browser opens https://<codespace>-5173.<domain>, so social sign-in must
+# redirect there (unless .env already sets another public address).
+if [ -n "${CODESPACE_NAME:-}" ]; then
+  current=$(grep -E '^PUBLIC_BASE_URL=' .env | tail -1 | cut -d= -f2- || true)
+  if [ -z "$current" ] || [[ "$current" == http://localhost* ]]; then
+    export PUBLIC_BASE_URL="https://${CODESPACE_NAME}-5173.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
+  fi
+fi
+
 echo "Building and starting containers (first time: a few minutes)…"
 docker compose up --build -d
 
