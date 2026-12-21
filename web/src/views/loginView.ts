@@ -1,5 +1,11 @@
 import { ApiError, api } from '../api/client';
 import type { ProviderId } from '../api/types';
+import { siClaude, siGithub, siGoogle } from 'simple-icons';
+
+/** Official brand marks from Simple Icons (CC0), drawn in each brand's colour. */
+const BRAND: Record<ProviderId, { path: string; hex: string }> = { google: siGoogle, github: siGithub, claude: siClaude };
+const brandIcon = (id: ProviderId) =>
+  `<svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${BRAND[id].path}" fill="#${BRAND[id].hex}"/></svg>`;
 import { esc, qs, toast } from '../format';
 import { store } from '../state/store';
 
@@ -46,7 +52,7 @@ export function createLoginView(root: HTMLElement) {
       if (!providers.length) return;
       qs(root, '#social-buttons').innerHTML = providers
         .map((p) => `<button type="button" class="btn social-btn" data-provider="${esc(p.id)}">
-            <span class="social-mark social-${esc(p.id)}" aria-hidden="true">${esc(p.name[0])}</span>Continue with ${esc(p.name)}</button>`)
+            ${BRAND[p.id] ? brandIcon(p.id) : ''}Continue with ${esc(p.name)}</button>`)
         .join('');
       qs(root, '#social').hidden = false;
     })

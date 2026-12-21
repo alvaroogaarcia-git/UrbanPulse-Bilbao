@@ -10,7 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "leaflet": "^1.9.4"
+    "leaflet": "^1.9.4",
+    "simple-icons": "~12.14.0"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.15",

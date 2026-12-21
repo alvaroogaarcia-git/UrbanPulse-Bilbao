@@ -211,10 +211,7 @@ input:focus, select:focus, button:focus-visible, .route-card:focus-visible { out
 .social { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.75rem; }
 .social-buttons { display: flex; flex-direction: column; gap: 0.5rem; }
 .social-btn { display: flex; align-items: center; justify-content: center; gap: 0.6rem; width: 100%; border-color: var(--line); color: var(--ink); background: var(--surface); }
-.social-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-weight: 700; font-size: 0.8rem; color: #fff; background: var(--muted); }
-.social-google { background: #4285f4; }
-.social-github { background: #24292f; }
-.social-claude { background: #c96442; }
+.social-icon { width: 20px; height: 20px; flex: none; }
 .social-note { margin: 0; font-size: 0.78rem; color: var(--muted); }
 .divider { display: flex; align-items: center; gap: 0.6rem; color: var(--muted); font-size: 0.8rem; }
 .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
