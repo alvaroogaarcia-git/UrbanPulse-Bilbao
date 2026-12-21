@@ -212,6 +212,7 @@ input:focus, select:focus, button:focus-visible, .route-card:focus-visible { out
 .social-buttons { display: flex; flex-direction: column; gap: 0.5rem; }
 .social-btn { display: flex; align-items: center; justify-content: center; gap: 0.6rem; width: 100%; border-color: var(--line); color: var(--ink); background: var(--surface); }
 .social-icon { width: 20px; height: 20px; flex: none; }
+.social-letter { display: inline-grid; place-items: center; border-radius: 50%; background: var(--muted); color: #fff; font-weight: 700; font-size: 0.75rem; }
 .social-note { margin: 0; font-size: 0.78rem; color: var(--muted); }
 .divider { display: flex; align-items: center; gap: 0.6rem; color: var(--muted); font-size: 0.8rem; }
 .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }

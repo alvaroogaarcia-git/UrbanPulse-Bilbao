@@ -1,11 +1,17 @@
 import { ApiError, api } from '../api/client';
 import type { ProviderId } from '../api/types';
-import { siClaude, siGithub, siGoogle } from 'simple-icons';
+import * as simpleIcons from 'simple-icons';
 
-/** Official brand marks from Simple Icons (CC0), drawn in each brand's colour. */
-const BRAND: Record<ProviderId, { path: string; hex: string }> = { google: siGoogle, github: siGithub, claude: siClaude };
-const brandIcon = (id: ProviderId) =>
-  `<svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${BRAND[id].path}" fill="#${BRAND[id].hex}"/></svg>`;
+/** Official brand marks from Simple Icons (CC0), in each brand's colour; initial letter if an icon is missing. */
+type Icon = { path: string; hex: string } | undefined;
+const icons = simpleIcons as unknown as Record<string, Icon>;
+const BRAND: Record<ProviderId, Icon> = { google: icons.siGoogle, github: icons.siGithub, claude: icons.siClaude };
+const brandIcon = (id: ProviderId, name: string) => {
+  const i = BRAND[id];
+  return i
+    ? `<svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${i.path}" fill="#${i.hex}"/></svg>`
+    : `<span class="social-icon social-letter" aria-hidden="true">${esc(name[0])}</span>`;
+};
 import { esc, qs, toast } from '../format';
 import { store } from '../state/store';
 
@@ -52,7 +58,7 @@ export function createLoginView(root: HTMLElement) {
       if (!providers.length) return;
       qs(root, '#social-buttons').innerHTML = providers
         .map((p) => `<button type="button" class="btn social-btn" data-provider="${esc(p.id)}">
-            ${BRAND[p.id] ? brandIcon(p.id) : ''}Continue with ${esc(p.name)}</button>`)
+            ${brandIcon(p.id, p.name)}Continue with ${esc(p.name)}</button>`)
         .join('');
       qs(root, '#social').hidden = false;
     })
