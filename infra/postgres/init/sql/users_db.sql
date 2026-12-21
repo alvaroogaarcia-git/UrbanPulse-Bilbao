@@ -7,7 +7,7 @@ CREATE TYPE travel_mode AS ENUM ('walking', 'cycling', 'ebike');
 CREATE TABLE app_user (
     id               uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
     email            varchar(255) NOT NULL,
-    password_hash    varchar(100) NOT NULL,
+    password_hash    varchar(100),          -- NULL for accounts created by social sign-in
     display_name     varchar(80)  NOT NULL,
     default_mode     travel_mode  NOT NULL DEFAULT 'walking',
     consent_history  boolean      NOT NULL DEFAULT false,
@@ -16,6 +16,19 @@ CREATE TABLE app_user (
     CONSTRAINT email_lowercase CHECK (email = lower(email))
 );
 CREATE UNIQUE INDEX app_user_email_uk ON app_user (email);
+
+-- Social sign-in identities (Google, GitHub, Claude). One user can link several providers.
+CREATE TABLE user_identity (
+    provider      varchar(20)  NOT NULL CHECK (provider IN ('google','github','claude')),
+    subject       varchar(255) NOT NULL,          -- provider's stable user id ("sub"); opaque
+    user_id       uuid         NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    email         varchar(254),
+    created_at    timestamptz  NOT NULL DEFAULT now(),
+    last_login_at timestamptz,
+    PRIMARY KEY (provider, subject),
+    UNIQUE (user_id, provider)
+);
+CREATE INDEX ix_user_identity_user ON user_identity(user_id);
 
 CREATE TABLE saved_route (
     id               uuid          PRIMARY KEY DEFAULT gen_random_uuid(),

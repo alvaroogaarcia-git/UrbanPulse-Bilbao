@@ -8,6 +8,7 @@ import { db } from './db/pool.js';
 import { AppError } from './errors.js';
 import { errorHandler } from './middleware/http.js';
 import { authRouter } from './routes/auth.js';
+import { oauthRouter } from './routes/oauth.js';
 import { usersRouter } from './routes/users.js';
 
 function loadOpenApi(): object | null {
@@ -23,6 +24,7 @@ function loadOpenApi(): object | null {
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', true); // behind nginx + gateway: honour X-Forwarded-Proto for Secure cookies
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', async (_req, res) => {
@@ -43,6 +45,7 @@ export function createApp() {
   }
 
   app.use('/auth', authRouter);
+  app.use('/auth', oauthRouter);
   app.use('/users', usersRouter);
 
   app.use((req: Request, _res: Response, next: NextFunction) => {

@@ -255,6 +255,24 @@ py 'lv={}
 for c in d["cells"]: lv[c["level"]]=lv.get(c["level"],0)+1
 print("  ", len(d["cells"]), "celdas de", d["cellSizeM"], "m ·", d["stationsUsed"], "estaciones · niveles:", lv)'
 
+step 21 "Inicio de sesión con Google, GitHub o Claude" "§4 Autenticación · OAuth 2.0 / OpenID Connect" \
+"El user-service publica qué proveedores están configurados (los que tienen CLIENT_ID y SECRET
+en .env). /start guarda state + nonce + verificador PKCE en una cookie firmada y redirige (302)
+al proveedor; el callback valida el ID token contra el JWKS y emite nuestro JWT de siempre."
+req GET /auth/providers
+expect 200 "proveedores de inicio de sesión configurados"
+FIRST=$(py 'print(d["providers"][0]["id"] if d and d["providers"] else "")')
+py 'print("  ", ", ".join(p["name"] for p in d["providers"]) or "ninguno configurado (solo email + contraseña)")'
+if [ -n "$FIRST" ]; then
+  req GET "/auth/oauth/$FIRST/start?consentHistory=true"
+  expect 302 "redirección a la página de autorización de $FIRST (PKCE S256 + state)"
+else
+  req GET /auth/oauth/google/start
+  expect 404 "Google sin configurar → PROVIDER_DISABLED (el botón no aparece en la web)"
+fi
+req GET /auth/oauth/facebook/start
+expect 404 "proveedor desconocido rechazado"
+
 # ============================================================ RESUMEN
 echo
 echo "${B}━━━ Resultado: ${G}$PASS correctos${N}${B} · $( [ $FAIL -gt 0 ] && echo "${R}$FAIL fallidos${N}" || echo "0 fallidos" )${N}"

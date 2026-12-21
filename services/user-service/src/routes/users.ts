@@ -13,6 +13,7 @@ import {
 import * as routes from '../services/routeService.js';
 import * as trips from '../services/tripService.js';
 import * as users from '../services/userService.js';
+import { signInMethods } from '../oauth/oauthService.js';
 import { toSavedRoute } from '../mappers.js';
 
 /** Everything under /users/me — identity comes from X-User-Id (set by the gateway). */
@@ -31,6 +32,10 @@ usersRouter.patch('/me', asyncHandler(async (req, res) => {
 usersRouter.delete('/me', asyncHandler(async (req, res) => {
   await users.deleteUser(userIdOf(req));
   res.status(204).end();
+}));
+
+usersRouter.get('/me/sign-in-methods', asyncHandler(async (req, res) => {
+  res.json(await signInMethods(userIdOf(req)));
 }));
 
 usersRouter.get('/me/export', asyncHandler(async (req, res) => {

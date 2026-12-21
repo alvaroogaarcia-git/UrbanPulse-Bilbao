@@ -18,6 +18,10 @@ export interface User {
   createdAt: string;
 }
 
+export type ProviderId = 'google' | 'github' | 'claude';
+export interface AuthProvider { id: ProviderId; name: string }
+export interface SignInMethods { password: boolean; providers: ProviderId[] }
+
 export interface AuthResponse {
   accessToken: string;
   tokenType: 'Bearer';

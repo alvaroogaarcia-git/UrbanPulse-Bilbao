@@ -1,5 +1,6 @@
 import './styles.css';
 import { qs, toast } from './format';
+import { completeOAuthReturn } from './oauthReturn';
 import { startRouter } from './router';
 import { store } from './state/store';
 import { createLoginView } from './views/loginView';
@@ -26,6 +27,8 @@ navLogout.addEventListener('click', () => {
   location.hash = '#/map';
 });
 
+// Finish a social sign-in (if we are coming back from Google/GitHub/Claude) before routing.
+await completeOAuthReturn();
 startRouter({
   map: { el: mapEl, view: createMapView(mapEl) },
   login: { el: loginEl, view: createLoginView(loginEl) },

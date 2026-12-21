@@ -14,13 +14,13 @@ flowchart LR
 
     %% ---------- SERVICES ----------
     subgraph SVC["Internal Docker network (not publicly exposed)"]
-        US["<b>User Core Service</b> :3001<br/>Node.js · Express · TypeScript<br/>Auth (bcrypt + JWT issue) · Users<br/>Saved routes · Trips · CO₂ stats<br/>OpenAPI 3.0 → /docs"]
+        US["<b>User Core Service</b> :3001<br/>Node.js · Express · TypeScript<br/>Auth (bcrypt + JWT issue) · Users<br/>Social sign-in (OAuth 2.0 / OIDC + PKCE)<br/>Saved routes · Trips · CO₂ stats<br/>OpenAPI 3.0 → /docs"]
         MS["<b>Mobility &amp; Analytics Service</b> :8000<br/>Python · FastAPI<br/>GBFS + AQ ingestion (APScheduler)<br/>Route planning + exposure/CO₂ scoring<br/>OpenAPI 3.0 → /docs"]
     end
 
     %% ---------- DATA ----------
     subgraph DATA["PostgreSQL 16 instance — database-per-service"]
-        UDB[("<b>users_db</b><br/>owner: User Core Service<br/>users · saved_route · trip")]
+        UDB[("<b>users_db</b><br/>owner: User Core Service<br/>users · user_identity · saved_route · trip")]
         MDB[("<b>mobility_db</b> + PostGIS<br/>owner: Mobility Service<br/>stations · measurements · POIs · route plans")]
     end
 
@@ -31,6 +31,7 @@ flowchart LR
         ORS["OpenRouteService<br/>directions · elevation · geocoding"]
         TILES["Base map tiles (OSM data)<br/>Esri · CyclOSM · OSM-HOT"]
         WD["Wikidata SPARQL endpoint<br/>points of interest (Web of Data)"]
+        IDP["Identity providers<br/>Google · GitHub · Claude<br/>OAuth 2.0 / OpenID Connect<br/><i>(optional)</i>"]
         LLM["OpenAI API<br/>function calling<br/><i>(optional)</i>"]
     end
 
@@ -50,6 +51,8 @@ flowchart LR
     MS -- "on demand · GeoJSON" --> ORS
     MS -- "daily · SPARQL → JSON" --> WD
     MS -. "on demand · JSON (optional)" .-> LLM
+    WEB -. "browser redirect · sign-in consent" .-> IDP
+    US -. "code → tokens · JWKS (ID token check)" .-> IDP
 
     classDef client fill:#E8F1FB,stroke:#2F6DB5,color:#0B2545
     classDef gw fill:#FFF4E0,stroke:#D98E04,color:#3D2A00
@@ -62,4 +65,4 @@ flowchart LR
     class US,MS svc
     class UDB,MDB db
     class GBFS,AQ,ORS,TILES,WD ext
-    class LLM opt
+    class LLM,IDP opt

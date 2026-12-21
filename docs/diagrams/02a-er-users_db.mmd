@@ -2,6 +2,7 @@
 title: "users_db  (PostgreSQL · owner: User Core Service / Node.js)"
 ---
 erDiagram
+    APP_USER ||--o{ USER_IDENTITY : "signs in with"
     APP_USER ||--o{ SAVED_ROUTE : "saves"
     APP_USER ||--o{ TRIP : "logs"
     SAVED_ROUTE |o--o{ TRIP : "may originate"
@@ -9,12 +10,21 @@ erDiagram
     APP_USER {
         uuid id PK
         varchar email UK "255, lower-case"
-        varchar password_hash "bcrypt"
+        varchar password_hash "bcrypt, NULL if social-only"
         varchar display_name "80"
         travel_mode default_mode "walking|cycling|ebike"
         boolean consent_history "GDPR opt-in"
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    USER_IDENTITY {
+        varchar provider PK "google|github|claude"
+        varchar subject PK "provider sub, opaque"
+        uuid user_id FK "ON DELETE CASCADE, UK(user_id, provider)"
+        varchar email "as given by the provider"
+        timestamptz created_at
+        timestamptz last_login_at
     }
 
     SAVED_ROUTE {

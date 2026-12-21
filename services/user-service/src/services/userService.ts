@@ -53,11 +53,21 @@ export async function exportUser(userId: string) {
     [userId],
   );
   const trips = await db().query<TripRow>('SELECT * FROM trip WHERE user_id = $1 ORDER BY travelled_at', [userId]);
+  const identities = await db().query<{ provider: string; email: string | null; created_at: Date; last_login_at: Date | null }>(
+    'SELECT provider, email, created_at, last_login_at FROM user_identity WHERE user_id = $1 ORDER BY provider',
+    [userId],
+  );
   return {
     exportedAt: new Date().toISOString(),
     user,
     savedRoutes: routes.rows.map((r) => toSavedRoute(r)),
     trips: trips.rows.map(toTrip),
+    linkedSignIns: identities.rows.map((i) => ({
+      provider: i.provider,
+      email: i.email,
+      linkedAt: i.created_at.toISOString(),
+      lastLoginAt: i.last_login_at?.toISOString() ?? null,
+    })),
   };
 }
 

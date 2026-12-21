@@ -4,23 +4,26 @@ import type {
   AqGrid,
   AqMeasurement,
   AqStation,
+  AuthProvider,
   AuthResponse,
   BikeStation,
   ChatMessage,
   ChatResponse,
   Dashboard,
   FeatureCollection,
+  LatLon,
   Page,
   Place,
   Poi,
   Priority,
-  RoutePoi,
+  ProviderId,
   RoutePlan,
+  RoutePoi,
   SavedRoute,
+  SignInMethods,
   TravelMode,
   Trip,
   User,
-  LatLon,
 } from './types';
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
@@ -36,10 +39,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, tokenOverride?: string): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const token = store.token;
+  const token = tokenOverride ?? store.token;
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let res: Response;
@@ -85,6 +88,13 @@ export const api = {
 
   // profile
   me: () => request<User>('GET', '/users/me'),
+  /** Used right after a social sign-in, before the session is stored. */
+  meWithToken: (token: string) => request<User>('GET', '/users/me', undefined, token),
+  providers: () => request<{ providers: AuthProvider[] }>('GET', '/auth/providers'),
+  /** Full-page navigation target: the server redirects to the provider. */
+  oauthStartUrl: (provider: ProviderId, consentHistory: boolean) =>
+    `${BASE}/api/auth/oauth/${provider}/start${qs({ consentHistory: String(consentHistory) })}`,
+  signInMethods: () => request<SignInMethods>('GET', '/users/me/sign-in-methods'),
   updateMe: (patch: Partial<Pick<User, 'displayName' | 'defaultMode' | 'consentHistory'>>) =>
     request<User>('PATCH', '/users/me', patch),
   deleteMe: () => request<void>('DELETE', '/users/me'),

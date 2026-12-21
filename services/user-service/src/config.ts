@@ -11,6 +11,14 @@ const EnvSchema = z.object({
   MOBILITY_URL: z.string().url(),
   INTERNAL_API_KEY: z.string().min(8),
   OPENAPI_PATH: z.string().optional(),
+  // Social sign-in (OAuth 2.0 / OpenID Connect). A provider is enabled when both values are set.
+  PUBLIC_BASE_URL: z.string().url().default('http://localhost:5173'),
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().default(''),
+  GITHUB_CLIENT_ID: z.string().default(''),
+  GITHUB_CLIENT_SECRET: z.string().default(''),
+  CLAUDE_CLIENT_ID: z.string().default(''),
+  CLAUDE_CLIENT_SECRET: z.string().default(''),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

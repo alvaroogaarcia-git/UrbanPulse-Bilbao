@@ -87,9 +87,18 @@ export function createProfileView(root: HTMLElement) {
       <div class="gdpr">
         <h3>Your data</h3>
         <p>Signed in as <strong>${esc(u.email)}</strong>.</p>
+        <p id="sign-in-methods" class="muted"></p>
         <button type="button" class="btn ghost" id="export-btn">Download my data (JSON)</button>
         <button type="button" class="btn danger" id="delete-btn">Delete my account</button>
       </div>`;
+    void api
+      .signInMethods()
+      .then((m) => {
+        const names: Record<string, string> = { google: 'Google', github: 'GitHub', claude: 'Claude' };
+        const list = [...(m.password ? ['email + password'] : []), ...m.providers.map((p) => names[p] ?? p)];
+        qs(root, '#sign-in-methods').textContent = `Sign-in methods: ${list.join(', ') || '—'}`;
+      })
+      .catch(() => undefined);
 
     qs<HTMLFormElement>(root, '#settings-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();

@@ -4,6 +4,9 @@
 services:
   db:
     ports: !reset []
+  user-service:
+    environment:
+      PUBLIC_BASE_URL: https://${DOMAIN}   # social sign-in redirect URIs: https://<domain>/api/auth/oauth/<provider>/callback
   gateway:
     ports: !reset []
     environment:

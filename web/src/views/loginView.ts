@@ -1,10 +1,18 @@
 import { ApiError, api } from '../api/client';
+import type { ProviderId } from '../api/types';
 import { esc, qs, toast } from '../format';
 import { store } from '../state/store';
 
 export function createLoginView(root: HTMLElement) {
   root.innerHTML = `
     <div class="card auth">
+      <section id="social" class="social" hidden aria-label="Sign in with another account">
+        <div class="social-buttons" id="social-buttons"></div>
+        <label class="check"><input type="checkbox" id="social-consent" checked />
+          <span>If this creates a new account: keep my trip history to compute my CO₂ savings.</span></label>
+        <p class="social-note">By continuing you accept the privacy policy. We receive only your name, email and an account id from the provider — never your password.</p>
+        <div class="divider"><span>or use your email</span></div>
+      </section>
       <div class="tabs" role="tablist">
         <button type="button" role="tab" class="tab active" data-tab="login" aria-selected="true">Log in</button>
         <button type="button" role="tab" class="tab" data-tab="register" aria-selected="false">Create account</button>
@@ -30,6 +38,27 @@ export function createLoginView(root: HTMLElement) {
     </div>`;
 
   const errorEl = qs(root, '#auth-error');
+
+  // Social sign-in: one button per provider configured on the server.
+  void api
+    .providers()
+    .then(({ providers }) => {
+      if (!providers.length) return;
+      qs(root, '#social-buttons').innerHTML = providers
+        .map((p) => `<button type="button" class="btn social-btn" data-provider="${esc(p.id)}">
+            <span class="social-mark social-${esc(p.id)}" aria-hidden="true">${esc(p.name[0])}</span>Continue with ${esc(p.name)}</button>`)
+        .join('');
+      qs(root, '#social').hidden = false;
+    })
+    .catch(() => undefined); // providers are optional; email login still works
+
+  qs(root, '#social-buttons').addEventListener('click', (ev) => {
+    const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-provider]');
+    if (!btn) return;
+    const consent = qs<HTMLInputElement>(root, '#social-consent').checked;
+    btn.disabled = true;
+    location.assign(api.oauthStartUrl(btn.dataset.provider as ProviderId, consent));
+  });
   const showError = (err: unknown) => {
     let msg = err instanceof ApiError ? err.message : 'Something went wrong';
     if (err instanceof ApiError && err.details?.length) {

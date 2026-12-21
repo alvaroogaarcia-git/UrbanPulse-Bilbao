@@ -71,6 +71,14 @@ services:
       JWT_EXPIRES_IN_S: ${JWT_EXPIRES_IN_S:-3600}
       MOBILITY_URL: http://mobility-service:8000
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key-change-me}
+      # Social sign-in: the address users open in the browser (redirect URI = <this>/api/auth/oauth/<provider>/callback)
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5173}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      CLAUDE_CLIENT_ID: ${CLAUDE_CLIENT_ID:-}
+      CLAUDE_CLIENT_SECRET: ${CLAUDE_CLIENT_SECRET:-}
     depends_on:
       db:
         condition: service_healthy

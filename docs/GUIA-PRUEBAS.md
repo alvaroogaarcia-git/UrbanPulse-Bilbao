@@ -24,7 +24,7 @@ docker compose ps                # db, mobility-service, user-service, gateway, 
 bash scripts/demo.sh
 ```
 
-Ejecuta 20 pasos (28 comprobaciones) contra el Gateway e imprime para cada uno la
+Ejecuta 21 pasos (31 comprobaciones) contra el Gateway e imprime para cada uno la
 explicación y el punto del enunciado. Debe terminar con `28 correctos · 0 fallidos`.
 
 | Paso | Qué demuestra | Enunciado |
@@ -83,6 +83,13 @@ Abre el puerto **5173** (Codespaces: pestaña *Ports*).
    no está configurado (503 controlado). Con clave: "ruta en bici limpia de Moyúa a San
    Mamés" → el LLM llama a la herramienta `plan_route` y la ruta se dibuja en el mapa.
    → Funcionalidad opcional · §4 *third-party LLM API*.
+9. **Iniciar sesión con Google / GitHub / Claude** — solo si has puesto el `CLIENT_ID` y el
+   `CLIENT_SECRET` del proveedor en tu `.env` (ver README, *Social sign-in*) y has registrado la
+   redirect URI `http://localhost:5173/api/auth/oauth/<proveedor>/callback`. En *Log in*
+   aparece **Continue with …**; tras aceptar en el proveedor vuelves a *My profile* ya dentro.
+   En *Your data* se ve **Sign-in methods** (p. ej. "Google" o "email + password, Claude").
+   Si ya tenías cuenta con el mismo email verificado, se vincula a esa cuenta en vez de crear
+   otra. → §4 Autenticación (OAuth 2.0 + OpenID Connect, PKCE) · §7 RGPD (solo nombre y email).
 
 ## 3. Swagger / OpenAPI
 
@@ -135,6 +142,7 @@ for i in $(seq 1 21); do curl -s -o /dev/null -w "%{http_code} " -X POST localho
 | Web de Datos (Wikidata, SPARQL) | `app/ingestion/wikidata.py`, `app/routers/pois.py` | demo 18–19 · apartado 2.7 |
 | LLM de terceros (opcional) | `app/routers/assistant.py` (function calling) | apartado 2.8 |
 | Autenticación JWT / endpoints protegidos | `gateway/src/middleware/core.ts`, `authService.ts` | demo pasos 8–10 |
+| Inicio de sesión con Google / GitHub / Claude (OAuth 2.0 + OIDC) | `user-service/src/oauth/`, `web/src/oauthReturn.ts` | demo paso 21 · README «Social sign-in» |
 | Despliegue real | `docker-compose.prod.yml`, `infra/caddy/`, `.github/workflows/ci.yml` | README |
 | RGPD | `consentHistory`, `/users/me/export`, `DELETE /users/me` | demo 16–17 · apartado 2.6 |
 

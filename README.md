@@ -16,7 +16,7 @@ automatically (first time ≈ 3–5 min; a 4-core machine is faster). When it fi
 - **8080 — API Gateway + Swagger** → add `/api/docs` to the URL
 
 Restart at any time with `bash scripts/start.sh` (add `--logs` to follow logs).
-Guided end-to-end test of the whole API (20 steps, 28 checks): `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
+Guided end-to-end test of the whole API (21 steps, 31 checks): `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
 Optional: put `ORS_API_KEY` (real street routing) and `OPENAI_API_KEY` (assistant) in `.env`,
 then run `docker compose up -d` again.
 
@@ -131,6 +131,37 @@ Routing chain: **OpenRouteService** (with `ORS_API_KEY`: streets + elevation) �
   IDW on 400 m cells from stations with data ≤ 3 h old; cells > 3 km from any station are omitted.
 - New tables are added at start-up with `CREATE TABLE IF NOT EXISTS` (`app/schema.py`), so an
   existing database does not need to be reset.
+
+## Social sign-in: Google, GitHub, Claude (user-service)
+
+Optional. Email + password always works; a "Continue with …" button appears on the login page
+only for providers whose `*_CLIENT_ID` **and** `*_CLIENT_SECRET` are set in your local `.env`
+(never commit them). After editing `.env`: `docker compose up -d user-service`.
+
+1. Set `PUBLIC_BASE_URL` to the address you open in the browser
+   (`http://localhost:5173` locally; `https://<codespace>-5173.app.github.dev` in Codespaces).
+2. Register this **redirect URI** at each provider (exact match):
+   `${PUBLIC_BASE_URL}/api/auth/oauth/<google|github|claude>/callback`
+
+| Provider | Where to create the client | Notes |
+|---|---|---|
+| Google | Google Cloud Console → APIs & Services → Credentials → *OAuth client ID* (Web application) | Configure the OAuth consent screen first; in *Testing* add your account as a test user. |
+| GitHub | GitHub → Settings → Developer settings → *OAuth Apps* | Callback URL as above; generate a client secret. |
+| Claude | Claude Console → *OAuth apps* (Sign in with Claude, **beta**) | Needs a Claude Console organization on the Claude API where you are Admin. Choose *Sign in with Claude for individuals*, **confidential client**, create a client secret. New apps are in testing: only listed test users (max 10) can sign in until Anthropic approves the app. `http://localhost` redirect URIs are allowed. |
+
+How it works (`services/user-service/src/oauth/`):
+- Authorization code flow; **PKCE S256** and **nonce** for Google and Claude (OpenID Connect),
+  state for all. State, nonce, verifier and the consent choice live in a 10-minute, HMAC-signed,
+  HttpOnly `SameSite=Lax` cookie, deleted on the callback (single use).
+- ID tokens are verified locally against the provider's JWKS (signature ES256/RS256, `iss`,
+  `aud`, `exp`, `nonce`); Claude's callback `iss` is checked too (RFC 9207). GitHub (plain OAuth 2.0)
+  uses `/user` + verified `/user/emails`.
+- Account mapping: a known `(provider, sub)` → that user; otherwise an existing account with the
+  same **verified** email gets the identity linked; an existing but *unverified* email is refused
+  (prevents account takeover); otherwise a new account is created (no password). Table
+  `user_identity`, added at start-up to existing databases.
+- The service then issues the usual UrbanPulse JWT and redirects to `/#/oauth?token=…`; the token
+  travels in the URL fragment (never sent to a server) and the SPA removes it from the address bar.
 
 ## Scoring (mobility-service)
 

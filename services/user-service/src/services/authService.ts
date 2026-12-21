@@ -52,9 +52,10 @@ export async function login(email: string, password: string) {
     `SELECT ${USER_COLUMNS}, password_hash FROM app_user WHERE email = $1`,
     [email],
   );
-  const row = rows[0];
+  const row = rows[0] as (UserRow & { password_hash: string | null }) | undefined;
+  // Accounts created by social sign-in have no password: compare against the dummy hash (always fails).
   const ok = await bcrypt.compare(password, row?.password_hash ?? getDummyHash());
-  if (!row || !ok) {
+  if (!row || !row.password_hash || !ok) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
   }
   const user = toUser(row);

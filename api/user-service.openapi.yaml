@@ -69,6 +69,81 @@ paths:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /auth/providers:
+    get:
+      tags: [Social sign-in]
+      summary: Social sign-in providers configured on this server
+      operationId: listProviders
+      security: []
+      responses:
+        '200':
+          description: Enabled providers (empty when none is configured)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers:
+                    type: array
+                    items: { $ref: '#/components/schemas/AuthProvider' }
+
+  /auth/oauth/{provider}/start:
+    get:
+      tags: [Social sign-in]
+      summary: Start OAuth 2.0 / OIDC sign-in (browser navigation)
+      description: |
+        Sets a short-lived, HMAC-signed, HttpOnly `up_oauth` cookie (state, nonce, PKCE verifier,
+        consent) and redirects to the provider. Authorization code flow with PKCE S256 for
+        Google and Claude; GitHub OAuth apps use state only.
+      operationId: oauthStart
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Provider'
+        - name: consentHistory
+          in: query
+          description: Used only if the sign-in creates a new account.
+          schema: { type: boolean, default: false }
+      responses:
+        '302': { description: Redirect to the provider's authorization endpoint }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /auth/oauth/{provider}/callback:
+    get:
+      tags: [Social sign-in]
+      summary: Provider redirect target (code → identity → UrbanPulse JWT)
+      description: |
+        Checks `state` against the signed cookie (single use), `iss` (RFC 9207, Claude),
+        exchanges the code (client_secret_post + code_verifier), validates the ID token
+        (JWKS signature, iss, aud, exp, nonce) or reads the GitHub profile, then maps the
+        identity to a local account: known identity → that user; same **verified** email →
+        link; unverified email that already exists → refused; otherwise a new account.
+        Always redirects to the SPA: `#/oauth?token=…&expiresIn=…&created=…` on success,
+        `#/oauth?error=…` on failure. The token travels in the URL fragment, never sent to a server.
+      operationId: oauthCallback
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Provider'
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: iss, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        '302': { description: Redirect back to the SPA }
+
+  /users/me/sign-in-methods:
+    get:
+      tags: [Profile]
+      summary: How this account can sign in
+      operationId: getSignInMethods
+      responses:
+        '200':
+          description: Password and linked providers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignInMethods' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /users/me:
     get:
       tags: [Profile]
@@ -288,6 +363,11 @@ components:
       description: Injected by the API Gateway after validating the Bearer JWT
 
   parameters:
+    Provider:
+      name: provider
+      in: path
+      required: true
+      schema: { type: string, enum: [google, github, claude] }
     Limit:
       name: limit
       in: query
@@ -320,6 +400,20 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    AuthProvider:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, enum: [google, github, claude] }
+        name: { type: string, example: Google }
+    SignInMethods:
+      type: object
+      required: [password, providers]
+      properties:
+        password: { type: boolean, description: false for accounts created by social sign-in }
+        providers:
+          type: array
+          items: { type: string, enum: [google, github, claude] }
     Error:
       type: object
       required: [code, message]

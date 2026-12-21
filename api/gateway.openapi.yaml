@@ -110,6 +110,39 @@ paths:
         '200': { $ref: '#/components/responses/Auth' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/providers:
+    get:
+      tags: [Auth (→ user-service)]
+      summary: Configured social sign-in providers — see user-service `GET /auth/providers`
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+  /api/auth/oauth/{provider}/start:
+    get:
+      tags: [Auth (→ user-service)]
+      summary: Start sign-in with Google, GitHub or Claude (browser navigation, 302)
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github, claude] } }
+        - { name: consentHistory, in: query, schema: { type: boolean } }
+      responses:
+        '302': { description: Redirect to the provider }
+  /api/auth/oauth/{provider}/callback:
+    get:
+      tags: [Auth (→ user-service)]
+      summary: Redirect URI registered at each provider (302 back to the SPA)
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github, claude] } }
+      responses:
+        '302': { description: 'Redirect to /#/oauth?token=… or /#/oauth?error=…' }
+  /api/users/me/sign-in-methods:
+    get:
+      tags: [Users (→ user-service)]
+      summary: Password and linked providers — see user-service `GET /users/me/sign-in-methods`
+      responses:
+        '200': { $ref: '#/components/responses/Proxied' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/users/me:
     get:
       tags: [Users (→ user-service)]

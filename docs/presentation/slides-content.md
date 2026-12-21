@@ -99,6 +99,7 @@ CO₂ savings.
 |---|---|---|---|---|
 | POST | `/api/auth/register` | User (Node) | — | Create account, returns JWT |
 | POST | `/api/auth/login` | User (Node) | — | Credentials → JWT (1 h) |
+| GET | `/api/auth/oauth/{provider}/start` | User ← Google / GitHub / Claude | — | Social sign-in (OAuth 2.0 + OIDC, PKCE) → same JWT |
 | GET · PATCH · DELETE | `/api/users/me` | User (Node) | JWT | Profile; DELETE = GDPR erasure |
 | GET · POST | `/api/users/me/routes` | User (Node) → Mobility | JWT | List / save a plan alternative |
 | GET · POST | `/api/users/me/trips` | User (Node) → Mobility | JWT | Trip history / log a trip |
