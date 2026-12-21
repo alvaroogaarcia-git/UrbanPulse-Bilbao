@@ -298,6 +298,32 @@ def _row_datetime(item: dict) -> datetime | None:
     return dt
 
 
+def is_placeholder_hour(station_obj: dict) -> bool:
+    """api.euskadi.eus returns the current, not yet published hour with every value at 0.0
+    and without the quality labels ("airQualityStation" on the station, "airquality" on the
+    pollutants). Such an hour is not a measurement and must be ignored."""
+    if "airQualityStation" in station_obj:
+        return False
+    ms = station_obj.get("measurements")
+    if not isinstance(ms, list) or not ms:
+        return False
+    values = [_to_float(m.get("value")) for m in ms if isinstance(m, dict)]
+    return all(v in (None, 0.0) for v in values) and not any(isinstance(m, dict) and "airquality" in m for m in ms)
+
+
+def aq_placeholder_hours(doc) -> list[datetime]:
+    """Hours of the api.euskadi.eus document that are unpublished placeholders (see above)."""
+    out: list[datetime] = []
+    for item in _unwrap_list(doc):
+        if isinstance(item, dict) and isinstance(item.get("station"), list):
+            for st in item["station"]:
+                if isinstance(st, dict) and is_placeholder_hour(st):
+                    dt = _row_datetime({"date": item.get("date")})
+                    if dt is not None:
+                        out.append(dt)
+    return out
+
+
 def parse_aq_measurements(doc) -> list[AqReading]:
     readings: list[AqReading] = []
     for item in _unwrap_list(doc):
@@ -307,7 +333,7 @@ def parse_aq_measurements(doc) -> list[AqReading]:
         nested_stations = item.get("station") if isinstance(item.get("station"), list) else item.get("stations")
         if isinstance(nested_stations, list):
             for st in nested_stations:
-                if isinstance(st, dict):
+                if isinstance(st, dict) and not is_placeholder_hour(st):
                     readings.extend(parse_aq_measurements([{"date": item.get("date"), **st}]))
             continue
         dt = _row_datetime(item)

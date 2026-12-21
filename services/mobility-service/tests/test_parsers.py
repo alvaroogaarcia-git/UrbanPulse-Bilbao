@@ -218,3 +218,28 @@ def test_real_api_measurements_url():
                                  "/measurements/hourly/stations/{stationId}/from/{from}/to/{to}",
                                  "54", datetime(2026, 12, 21, 8, 0, tzinfo=timezone.utc), 24)
     assert url == "https://api.euskadi.eus/air-quality/measurements/hourly/stations/54/from/2026-12-20T08:00/to/2026-12-21T08:00"
+
+
+def test_euskadi_unpublished_hour_is_ignored():
+    """The API returns the current hour with every value at 0.0 and no quality labels."""
+    from app.ingestion.parsers import aq_placeholder_hours, parse_aq_measurements
+
+    def hour(date, no2, pm10, published=True):
+        ms = [{"name": "NO2", "value": no2, "unit": "µg/m3"}, {"name": "PM10", "value": pm10, "unit": "µg/m3"},
+              {"name": "H", "value": 0.0 if not published else 78.0, "unit": "%"}]
+        if published:
+            for m in ms[:2]:
+                m["airquality"] = "Muy buena"
+        st = {"id": "100", "name": "ALONSOTEGI", "measurements": ms}
+        if published:
+            st["airQualityStation"] = "Muy buena"
+        return {"date": date, "station": [st]}
+
+    doc = [hour("2026-12-21T10:00", 6.0, 3.0), hour("2026-12-21T11:00", 0.0, 0.0, published=False)]
+    rs = parse_aq_measurements(doc)
+    assert sorted((r.pollutant, r.value) for r in rs) == [("NO2", 6.0), ("PM10", 3.0)]
+    assert {r.measured_at.hour for r in rs} == {10}
+    (ph,) = aq_placeholder_hours(doc)
+    assert ph.hour == 11
+    # a published hour with a real 0.0 is kept
+    assert len(parse_aq_measurements([hour("2026-12-21T09:00", 0.0, 4.0)])) == 2

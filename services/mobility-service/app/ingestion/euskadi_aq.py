@@ -25,6 +25,7 @@ from .mock_data import MOCK_AQ_STATIONS, mock_aq_readings
 from .parsers import (
     AqReading,
     AqStationInfo,
+    aq_placeholder_hours,
     build_measurements_url,
     parse_aq_measurements,
     parse_aq_stations,
@@ -52,9 +53,15 @@ class LiveAqUnavailable(RuntimeError):
     pass
 
 
-def _store(stations: list[AqStationInfo], readings: dict[str, list[AqReading]], source: str, validated: bool) -> int:
+def _store(stations: list[AqStationInfo], readings: dict[str, list[AqReading]], source: str, validated: bool,
+           placeholders: dict[str, list[datetime]] | None = None) -> int:
     with transaction() as conn:
         conn.execute(_UPSERT_STATION, [{**st.__dict__, "source": source} for st in stations])
+        # Remove zeros stored from unpublished hours (by earlier versions, or before publication)
+        for sid, hours in (placeholders or {}).items():
+            if hours:
+                conn.execute(text("DELETE FROM aq_measurement WHERE station_id = :sid AND measured_at = ANY(:ts)"),
+                             {"sid": sid, "ts": hours})
         rows = [
             {"station_id": sid, "measured_at": r.measured_at, "pollutant": r.pollutant,
              "value": r.value, "validated": validated}
@@ -82,6 +89,7 @@ def ingest_live() -> int:
             raise LiveAqUnavailable("no stations with usable coordinates inside the service area")
 
         readings: dict[str, list[AqReading]] = {}
+        placeholders: dict[str, list[datetime]] = {}
         errors = []
         for st in stations:
             url = build_measurements_url(s.euskadi_aq_base_url, s.euskadi_aq_measurements_path,
@@ -89,7 +97,9 @@ def ingest_live() -> int:
             try:
                 resp = client.get(url)
                 resp.raise_for_status()
-                rs = [r for r in parse_aq_measurements(resp.json()) if r.pollutant in ("NO2", "PM10", "PM2_5", "O3")]
+                doc = resp.json()
+                placeholders[st.station_id] = aq_placeholder_hours(doc)
+                rs = [r for r in parse_aq_measurements(doc) if r.pollutant in ("NO2", "PM10", "PM2_5", "O3")]
                 if rs:
                     readings[st.station_id] = rs
             except Exception as exc:  # one station failing must not stop the others
@@ -98,7 +108,7 @@ def ingest_live() -> int:
             raise LiveAqUnavailable(f"no measurements parsed ({len(errors)} station errors; first: {errors[:1]})")
     if errors:
         log.warning("AQ: %d stations failed: %s", len(errors), errors[:3])
-    return _store(stations, readings, "euskadi", validated=False)
+    return _store(stations, readings, "euskadi", validated=False, placeholders=placeholders)
 
 
 def ingest_mock() -> int:
