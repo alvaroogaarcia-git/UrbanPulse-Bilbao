@@ -21,7 +21,11 @@ class Settings(BaseSettings):
     euskadi_aq_measurements_path: str = "/measurements/hourly/stations/{stationId}/from/{from}/to/{to}"
     euskadi_aq_stations_url: str = "https://api.euskadi.eus/air-quality/stations"
     aq_lookback_hours: int = 24
-    aq_max_age_hours: int = 3  # measurements older than this are ignored for scoring
+    # Open Data Euskadi sometimes stops publishing for a day or two: a station with nothing in
+    # the last aq_lookback_hours is asked again for this longer window (its latest real data).
+    aq_catchup_hours: int = 120
+    aq_max_age_hours: int = 3  # spread allowed between a station's value and the network's newest hour
+    aq_stale_limit_hours: int = 96  # beyond this the network is considered silent (no exposure data)
 
     http_timeout_s: float = 10.0
 

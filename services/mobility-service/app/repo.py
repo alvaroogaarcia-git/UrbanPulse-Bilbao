@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from .config import get_settings
 from .routing.exposure import StationReading
 
 
@@ -117,20 +118,36 @@ def aq_latest(conn: Connection, bbox=None) -> list[dict]:
     return rows
 
 
-def aq_readings_for_scoring(conn: Connection, max_age_hours: int) -> tuple[list[StationReading], datetime | None]:
-    """Latest NO2/PM10 per active station, ignoring values older than max_age_hours."""
+def aq_readings_for_scoring(conn: Connection, max_age_hours: int,
+                            stale_limit_hours: int | None = None) -> tuple[list[StationReading], datetime | None]:
+    """Latest NO2/PM10 per active station, as one consistent snapshot of the network.
+
+    The reference is the newest hour published by any station (normally the last hour; older
+    when Open Data Euskadi is late publishing). Values more than max_age_hours older than that
+    reference are ignored, and so is everything if the reference itself is older than
+    stale_limit_hours. The reference time is returned so the client can show how old the data is."""
+    if stale_limit_hours is None:
+        stale_limit_hours = get_settings().aq_stale_limit_hours
     rows = conn.execute(text(_AQ_LATEST_SQL.format(clause=""))).all()
     now = conn.execute(text("SELECT now()")).scalar_one()
+    stamps = [t for r in rows for t in (r._mapping["no2_at"], r._mapping["pm10_at"]) if t is not None]
+    newest = max(stamps) if stamps else None
+    if newest is None or (now - newest).total_seconds() > stale_limit_hours * 3600:
+        return [], None
+
+    def fresh(t) -> bool:
+        return t is not None and (newest - t).total_seconds() <= max_age_hours * 3600
+
     readings, ref = [], None
     for r in rows:
         m = r._mapping
-        no2 = f(m["no2"]) if m["no2_at"] and (now - m["no2_at"]).total_seconds() <= max_age_hours * 3600 else None
-        pm10 = f(m["pm10"]) if m["pm10_at"] and (now - m["pm10_at"]).total_seconds() <= max_age_hours * 3600 else None
+        no2 = f(m["no2"]) if fresh(m["no2_at"]) else None
+        pm10 = f(m["pm10"]) if fresh(m["pm10_at"]) else None
         if no2 is None and pm10 is None:
             continue
         readings.append(StationReading(m["station_id"], m["lon"], m["lat"], no2, pm10))
         for t in (m["no2_at"], m["pm10_at"]):
-            if t is not None and (ref is None or t > ref):
+            if fresh(t) and (ref is None or t > ref):
                 ref = t
     return readings, ref
 

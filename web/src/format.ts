@@ -11,8 +11,15 @@ export const minutes = (s: number) => {
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 };
 export const grams = (g: number) => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `${Math.round(g)} g`);
-export const time = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : '—';
+/** Hour of a measurement; the day too when it is not today (delayed open-data publication). */
+export const time = (iso: string | null) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  const hm = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? hm
+    : `${d.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} ${hm}`;
+};
 export const dateTime = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 

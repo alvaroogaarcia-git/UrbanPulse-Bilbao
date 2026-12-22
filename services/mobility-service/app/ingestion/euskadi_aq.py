@@ -92,14 +92,20 @@ def ingest_live() -> int:
         placeholders: dict[str, list[datetime]] = {}
         errors = []
         for st in stations:
-            url = build_measurements_url(s.euskadi_aq_base_url, s.euskadi_aq_measurements_path,
-                                         st.station_id, now, s.aq_lookback_hours)
             try:
-                resp = client.get(url)
-                resp.raise_for_status()
-                doc = resp.json()
-                placeholders[st.station_id] = aq_placeholder_hours(doc)
-                rs = [r for r in parse_aq_measurements(doc) if r.pollutant in ("NO2", "PM10", "PM2_5", "O3")]
+                rs: list[AqReading] = []
+                # Last 24 h first; if the station has published nothing in that window
+                # (publication delays happen), fetch a longer one to get its latest real data.
+                for hours in dict.fromkeys((s.aq_lookback_hours, max(s.aq_lookback_hours, s.aq_catchup_hours))):
+                    url = build_measurements_url(s.euskadi_aq_base_url, s.euskadi_aq_measurements_path,
+                                                 st.station_id, now, hours)
+                    resp = client.get(url)
+                    resp.raise_for_status()
+                    doc = resp.json()
+                    placeholders[st.station_id] = aq_placeholder_hours(doc)
+                    rs = [r for r in parse_aq_measurements(doc) if r.pollutant in ("NO2", "PM10", "PM2_5", "O3")]
+                    if rs:
+                        break
                 if rs:
                     readings[st.station_id] = rs
             except Exception as exc:  # one station failing must not stop the others
