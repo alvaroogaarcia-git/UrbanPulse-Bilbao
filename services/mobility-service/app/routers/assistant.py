@@ -131,7 +131,9 @@ def chat(body: ChatRequest, x_user_id: str | None = Header(default=None)):
     from openai import OpenAI  # imported lazily: optional dependency at runtime
 
     # Gemini speaks the same Chat Completions protocol: only the base URL, key and model change.
-    client = OpenAI(api_key=api_key, base_url=base_url, timeout=30)
+    client = OpenAI(api_key=api_key, base_url=base_url, timeout=25, max_retries=1)
+    # Gemini models think before answering; little thinking keeps each tool round fast.
+    extra = {"reasoning_effort": "low"} if provider == "gemini" else {}
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
     if body.context and body.context.mode:
         messages.append({"role": "system", "content": f"The user's preferred mode is {body.context.mode}."})
@@ -141,7 +143,7 @@ def chat(body: ChatRequest, x_user_id: str | None = Header(default=None)):
     used: list[str] = []
     try:
         for _ in range(MAX_TOOL_ROUNDS):
-            completion = client.chat.completions.create(model=model, messages=messages, tools=TOOLS)
+            completion = client.chat.completions.create(model=model, messages=messages, tools=TOOLS, **extra)
             msg = completion.choices[0].message
             if not msg.tool_calls:
                 return ChatResponse(reply=msg.content or "", tool_calls=used, route_plan=state.get("route_plan"))

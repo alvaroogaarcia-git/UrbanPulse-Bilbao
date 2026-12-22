@@ -14,13 +14,19 @@ import { config } from '../config.js';
  *   /api/assistant/* → mobility-service/assistant/*
  *   /api/graphql     → mobility-service/graphql (exact path, query string kept)
  */
-function proxy(service: string, target: string, pathRewrite?: (path: string) => string): RequestHandler {
+function proxy(
+  service: string,
+  target: string,
+  pathRewrite?: (path: string) => string,
+  timeoutMs?: number,
+): RequestHandler {
   return createProxyMiddleware({
     target,
     ...(pathRewrite ? { pathRewrite } : {}),
     changeOrigin: true,
     xfwd: true,
-    proxyTimeout: config().PROXY_TIMEOUT_MS,
+    proxyTimeout: timeoutMs ?? config().PROXY_TIMEOUT_MS,
+    timeout: timeoutMs ?? config().PROXY_TIMEOUT_MS,
     on: {
       error: (err, req, res) => {
         console.error(`[proxy:${service}] ${req.method} ${req.url}: ${err.message}`);
@@ -30,7 +36,9 @@ function proxy(service: string, target: string, pathRewrite?: (path: string) => 
           r.end(
             JSON.stringify({
               code: 'UPSTREAM_UNAVAILABLE',
-              message: `${service} is unavailable`,
+              message: /timeout|timed out|ETIMEDOUT|ECONNRESET|socket hang up/i.test(err.message)
+                ? `${service} took too long to answer`
+                : `${service} is unavailable`,
               requestId: req.headers['x-request-id'] ?? null,
             }),
           );
@@ -48,7 +56,7 @@ export function buildProxies() {
     auth: proxy('user-service', `${c.USER_SERVICE_URL}/auth`),
     users: proxy('user-service', `${c.USER_SERVICE_URL}/users`),
     mobility: proxy('mobility-service', c.MOBILITY_SERVICE_URL),
-    assistant: proxy('mobility-service', `${c.MOBILITY_SERVICE_URL}/assistant`),
+    assistant: proxy('mobility-service', `${c.MOBILITY_SERVICE_URL}/assistant`, undefined, c.ASSISTANT_TIMEOUT_MS),
     // GraphQL lives at exactly /graphql: "/" → "/graphql", "/?query=…" → "/graphql?query=…"
     graphql: proxy('mobility-service', c.MOBILITY_SERVICE_URL, (path) => `/graphql${path.replace(/^\/(?=\?|$)/, '')}`),
   };

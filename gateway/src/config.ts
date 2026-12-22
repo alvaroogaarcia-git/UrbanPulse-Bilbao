@@ -11,6 +11,8 @@ const EnvSchema = z.object({
   API_SPECS_DIR: z.string().optional(),
   DOWNSTREAM_TIMEOUT_MS: z.coerce.number().int().positive().default(3000),
   PROXY_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+  // The assistant makes several LLM round trips (tool calls): it gets a longer budget.
+  ASSISTANT_TIMEOUT_MS: z.coerce.number().int().positive().default(90000),
 });
 
 export type Config = z.infer<typeof EnvSchema>;
