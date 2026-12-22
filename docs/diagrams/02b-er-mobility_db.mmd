@@ -81,6 +81,9 @@ erDiagram
         text image_url "Wikimedia Commons"
         text wikipedia_url
         varchar source "wikidata|demo"
+        jsonb names "es / eu / en labels"
+        jsonb descriptions "es / eu / en"
+        real_array embedding "384-d, semantic search"
     }
 
     INGESTION_RUN {
