@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    llm_timeout_s: float = 60.0  # per LLM call (thinking models can be slow)
 
     def llm(self) -> tuple[str, str, str, str | None] | None:
         """(provider, api_key, model, base_url) of the configured LLM, or None if there is none."""

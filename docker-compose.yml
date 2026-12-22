@@ -53,6 +53,7 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-auto}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-60}
       # Linked Data IRIs are minted under this public address (/api/mobility/ld/…)
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5173}
       SEMANTIC_ENABLED: ${SEMANTIC_ENABLED:-true}

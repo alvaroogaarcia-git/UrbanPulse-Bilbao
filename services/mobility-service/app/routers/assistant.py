@@ -131,7 +131,7 @@ def chat(body: ChatRequest, x_user_id: str | None = Header(default=None)):
     from openai import OpenAI  # imported lazily: optional dependency at runtime
 
     # Gemini speaks the same Chat Completions protocol: only the base URL, key and model change.
-    client = OpenAI(api_key=api_key, base_url=base_url, timeout=25, max_retries=1)
+    client = OpenAI(api_key=api_key, base_url=base_url, timeout=s.llm_timeout_s, max_retries=0)
     # Gemini models think before answering; little thinking keeps each tool round fast.
     extra = {"reasoning_effort": "low"} if provider == "gemini" else {}
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
