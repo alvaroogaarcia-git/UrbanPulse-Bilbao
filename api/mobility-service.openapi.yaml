@@ -498,7 +498,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '503':
-          description: Assistant disabled (no OPENAI_API_KEY configured)
+          description: Assistant disabled (neither OPENAI_API_KEY nor GEMINI_API_KEY configured)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

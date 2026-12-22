@@ -26,7 +26,7 @@ def health():
         "status": "ok",
         "db": "up",
         "routing": "ors" if s.ors_api_key else ("osrm" if s.osrm_enabled else "fallback"),
-        "assistant_enabled": bool(s.openai_api_key),
+        "assistant_enabled": s.llm() is not None,
         "semantic_search": _semantic_state(),
         "live_listeners": hub.subscribers,
     }

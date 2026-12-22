@@ -67,9 +67,22 @@ class Settings(BaseSettings):
     semantic_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     semantic_cache_dir: str = "/opt/models"
 
-    # --- Optional assistant ---
+    # --- Optional assistant (OpenAI, or Google Gemini through its OpenAI-compatible API) ---
+    llm_provider: str = "auto"  # auto | openai | gemini — auto: OpenAI if its key is set, else Gemini
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+    def llm(self) -> tuple[str, str, str, str | None] | None:
+        """(provider, api_key, model, base_url) of the configured LLM, or None if there is none."""
+        p = (self.llm_provider or "auto").lower()
+        if p in ("auto", "openai") and self.openai_api_key:
+            return ("openai", self.openai_api_key, self.openai_model, None)
+        if p in ("auto", "gemini") and self.gemini_api_key:
+            return ("gemini", self.gemini_api_key, self.gemini_model, self.gemini_base_url)
+        return None
 
     @property
     def service_area(self) -> tuple[float, float, float, float]:

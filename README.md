@@ -17,7 +17,7 @@ automatically (first time ≈ 3–5 min; a 4-core machine is faster). When it fi
 
 Restart at any time with `bash scripts/start.sh` (add `--logs` to follow logs).
 Guided end-to-end test of the whole API (27 steps, 38 checks): `bash scripts/demo.sh` — see **docs/GUIA-PRUEBAS.md**.
-Optional: put `ORS_API_KEY` (real street routing) and `OPENAI_API_KEY` (assistant) in `.env`,
+Optional: put `ORS_API_KEY` (real street routing) and `OPENAI_API_KEY` or `GEMINI_API_KEY` (assistant) in `.env`,
 then run `docker compose up -d` again.
 
 ## Quick start (local)

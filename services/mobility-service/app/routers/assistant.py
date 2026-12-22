@@ -1,4 +1,5 @@
-"""Optional AI mobility assistant — OpenAI function calling over this service.
+"""Optional AI mobility assistant — function calling (OpenAI, or Gemini via its
+OpenAI-compatible API) over this service.
 
 The LLM never sees personal data: only the conversation text and the results
 of three read-only tools that call our own domain functions."""
@@ -121,12 +122,16 @@ def chat(body: ChatRequest, x_user_id: str | None = Header(default=None)):
     s = get_settings()
     if not x_user_id:
         raise AppError(401, "UNAUTHORIZED", "Authentication required")
-    if not s.openai_api_key:
-        raise AppError(503, "ASSISTANT_DISABLED", "The assistant is not configured (OPENAI_API_KEY missing)")
+    llm = s.llm()
+    if llm is None:
+        raise AppError(503, "ASSISTANT_DISABLED",
+                       "The assistant is not configured (set OPENAI_API_KEY or GEMINI_API_KEY)")
+    provider, api_key, model, base_url = llm
 
     from openai import OpenAI  # imported lazily: optional dependency at runtime
 
-    client = OpenAI(api_key=s.openai_api_key, timeout=30)
+    # Gemini speaks the same Chat Completions protocol: only the base URL, key and model change.
+    client = OpenAI(api_key=api_key, base_url=base_url, timeout=30)
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
     if body.context and body.context.mode:
         messages.append({"role": "system", "content": f"The user's preferred mode is {body.context.mode}."})
@@ -136,17 +141,16 @@ def chat(body: ChatRequest, x_user_id: str | None = Header(default=None)):
     used: list[str] = []
     try:
         for _ in range(MAX_TOOL_ROUNDS):
-            completion = client.chat.completions.create(model=s.openai_model, messages=messages, tools=TOOLS)
+            completion = client.chat.completions.create(model=model, messages=messages, tools=TOOLS)
             msg = completion.choices[0].message
             if not msg.tool_calls:
                 return ChatResponse(reply=msg.content or "", tool_calls=used, route_plan=state.get("route_plan"))
+            # Sent back as received: Gemini adds a "thought signature" to each tool call
+            # (extra_content) and refuses the next turn without it.
             messages.append({
                 "role": "assistant",
                 "content": msg.content,
-                "tool_calls": [
-                    {"id": tc.id, "type": "function", "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
-                    for tc in msg.tool_calls
-                ],
+                "tool_calls": [tc.model_dump(exclude_none=True) for tc in msg.tool_calls],
             })
             for tc in msg.tool_calls:
                 used.append(tc.function.name)
@@ -158,8 +162,10 @@ def chat(body: ChatRequest, x_user_id: str | None = Header(default=None)):
     except AppError:
         raise
     except Exception as exc:
-        log.exception("Assistant failure")
-        raise AppError(502, "ASSISTANT_UPSTREAM_ERROR", f"LLM provider error: {exc.__class__.__name__}") from exc
+        log.exception("Assistant failure (%s)", provider)
+        code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        detail = f"{exc.__class__.__name__}" + (f" ({code})" if code else "")
+        raise AppError(502, "ASSISTANT_UPSTREAM_ERROR", f"LLM provider error [{provider}]: {detail}") from exc
 
     return ChatResponse(reply="I could not complete the request in a few steps. Please rephrase it.",
                         tool_calls=used, route_plan=state.get("route_plan"))

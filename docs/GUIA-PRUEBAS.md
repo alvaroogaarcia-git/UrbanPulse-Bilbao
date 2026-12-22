@@ -79,7 +79,7 @@ Abre el puerto **5173** (Codespaces: pestaña *Ports*).
    de NO₂ y PM10. En **Estimated pollution** elige *NO₂ surface*: celdas de 400 m coloreadas
    con el índice europeo, solo cerca de las estaciones (no se extrapola).
    → §4 *DBpedia/Wikidata* · §5 *Web of Data* · Core 1.
-8. **Asistente (opcional)** — panel *Assistant* del mapa. Sin `OPENAI_API_KEY` responde que
+8. **Asistente (opcional)** — panel *Assistant* del mapa. Sin `OPENAI_API_KEY` ni `GEMINI_API_KEY` responde que
    no está configurado (503 controlado). Con clave: "ruta en bici limpia de Moyúa a San
    Mamés" → el LLM llama a la herramienta `plan_route` y la ruta se dibuja en el mapa.
    → Funcionalidad opcional · §4 *third-party LLM API*.
